@@ -110,6 +110,15 @@ function createInitialState() {
             errors: [],
         },
 
+        toplists: {
+            loading: false,
+            error: null,
+            items: [],
+            loadedAt: 0,
+            category: 'all',
+            detail: null,
+        },
+
         settings: {
             themeId: '',
             quality: config.quality.default,

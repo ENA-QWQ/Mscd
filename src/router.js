@@ -36,7 +36,12 @@ function parseUrl() {
     }
 
     if (name === 'liked') return { kind: 'view', view: 'myfavorites' };
-    if (['queue', 'downloads', 'status', 'settings', 'myfavorites'].includes(name)) {
+    if (name === 'toplists') return { kind: 'view', view: 'toplists' };
+    if (name === 'toplist') {
+        if (!id) return { kind: 'view', view: 'toplists' };
+        return { kind: 'toplist', id: decodeURIComponent(id) };
+    }
+    if (['queue', 'downloads', 'status', 'settings', 'myfavorites', 'toplists'].includes(name)) {
         return { kind: 'view', view: name };
     }
 
@@ -78,7 +83,13 @@ export function buildUrl(state) {
         return '#/';
     }
 
-    if (['queue', 'downloads', 'status', 'settings', 'myfavorites'].includes(state.view)) {
+    if (state.view === 'toplists') {
+        const td = state.toplists && state.toplists.detail;
+        if (td && td.id) return `#/toplist/${encodeURIComponent(td.id)}`;
+        return '#/toplists';
+    }
+
+    if (['queue', 'downloads', 'status', 'settings', 'myfavorites', 'toplists'].includes(state.view)) {
         return `#/${state.view}`;
     }
 
@@ -212,7 +223,18 @@ export function initRouter(ctx) {
                 return;
             }
 
+            if (parsed.kind === 'toplist') {
+                if (store.get().view !== 'toplists') {
+                    store.update({ view: 'toplists' });
+                }
+                await ctx.toplistsActions.open(parsed.id);
+                return;
+            }
+
             if (parsed.kind === 'view') {
+                if (parsed.view === 'toplists' && store.get().toplists?.detail) {
+                    ctx.toplistsActions.close();
+                }
                 if (store.get().view !== parsed.view) {
                     store.update({ view: parsed.view });
                 }

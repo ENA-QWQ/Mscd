@@ -31,6 +31,7 @@ import { initGlobalListGestures } from './src/list-gestures.js';
 import { MVPlayer } from './src/mv-player.js';
 import { AudioEffects, openAudioEffectsModal } from './src/audio-effects.js';
 import { ThemeManager } from './src/theme-manager.js';
+import { TopListsView, createToplistsActions } from './src/toplists.js';
 
 const api = new Meting(config);
 const player = new Player(api, config);
@@ -528,6 +529,7 @@ const searchActions = {
 };
 
 const ctx = { api, store, player, downloader, config, searchActions, mvPlayer, standaloneMvPlayer };
+ctx.toplistsActions = createToplistsActions(ctx);
 
 const themeManager = new ThemeManager({ store, config });
 ctx.themeManager = themeManager;
@@ -606,32 +608,44 @@ function bindBackButton() {
     if (!backBtn) return;
 
     backBtn.addEventListener('click', () => {
-        const s = store.get().search;
-        if (!s.detail && !s.keyword) return;
-
+        const s = store.get();
         const depth = (window.history.state && window.history.state.__depth) || 0;
+
+        if (s.view === 'toplists') {
+            if (!s.toplists?.detail) return;
+            if (depth > 0) {
+                window.history.back();
+                return;
+            }
+            ctx.toplistsActions.close();
+            return;
+        }
+
+        const search = s.search;
+        if (!search.detail && !search.keyword) return;
+
         if (depth > 0) {
             window.history.back();
             return;
         }
 
-        if (s.detail) {
-            if (s.detail.prevDetail) {
-                store.update({ search: { ...s, detail: s.detail.prevDetail } });
+        if (search.detail) {
+            if (search.detail.prevDetail) {
+                store.update({ search: { ...s, detail: search.detail.prevDetail } });
             } else {
                 store.update({ search: { ...s, detail: null } });
             }
             return;
         }
 
-        if (s.keyword) {
+        if (search.keyword) {
             searchActions.resetToHome();
         }
     });
 
     store.subscribe((state) => {
-        const s = state.search;
-        const show = state.view === 'search' && (!!s.detail || !!s.keyword);
+        const show = (state.view === 'search' && (!!state.search.detail || !!state.search.keyword))
+            || (state.view === 'toplists' && !!state.toplists?.detail);
         backBtn.classList.toggle('hidden', !show);
     });
 }
@@ -2401,6 +2415,9 @@ function mountView(viewName) {
             break;
         case 'myfavorites':
             instance = MyFavoritesView(ctx);
+            break;
+        case 'toplists':
+            instance = TopListsView(ctx);
             break;
         default:
             instance = SearchView(ctx);

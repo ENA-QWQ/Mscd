@@ -564,6 +564,25 @@ class NeteaseAdapter {
         return this.normalizePlaylist(playlist);
     }
 
+    async toplists() {
+        const data = await this.request('/toplist');
+        if (!data || !Array.isArray(data.list)) return [];
+        return data.list
+            .map((item) => ({
+                id: String(item?.id ?? ''),
+                title: item?.name ?? '',
+                pic: upgradeToHttps(item?.coverImgUrl ?? ''),
+                artist: item?.updateFrequency ?? '',
+                updateFrequency: item?.updateFrequency ?? '',
+                toplistType: item?.ToplistType ?? '',
+                trackCount: Number(item?.trackCount) || 0,
+                playCount: Number(item?.playCount) || 0,
+                subscribedCount: Number(item?.subscribedCount) || 0,
+                description: item?.description ?? '',
+            }))
+            .filter((t) => t.id);
+    }
+
     async playlistPreview(id, limit = 5) {
         const data = await this.request('/playlist/detail', { id });
         const playlist = data?.playlist;
@@ -902,6 +921,12 @@ export class Meting {
             } catch {}
         }
         return null;
+    }
+
+    async toplists() {
+        const adapter = this.pick('playlist');
+        if (typeof adapter.toplists !== 'function') return [];
+        return await adapter.toplists();
     }
 
     async playlistPreview(id, limit = 5) {

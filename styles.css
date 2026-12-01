@@ -10950,3 +10950,213 @@ body.mv-standalone-open {
     width: 13px;
     height: 13px;
 }
+
+.toplist-podium {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 22px;
+    padding: 4px 0 16px;
+}
+
+.toplist-podium__item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 136px;
+    padding: 10px 10px 8px;
+    min-width: 0;
+    cursor: pointer;
+    border-radius: var(--radius-card, var(--radius-base, 0));
+    background-color: transparent;
+    background-image: linear-gradient(var(--fill-light), var(--fill-light));
+    background-repeat: no-repeat;
+    background-position: left bottom;
+    background-size: 100% 0%;
+    transition: background-size .3s var(--ease-standard);
+}
+
+.toplist-podium__item:hover {
+    background-size: 100% 100%;
+}
+
+.toplist-podium__cover {
+    position: relative;
+    width: 88px;
+    height: 88px;
+    border-radius: var(--radius-cover, var(--radius-base, 0));
+    overflow: hidden;
+    background: var(--bg-cover);
+    color: var(--text-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.toplist-podium__cover svg {
+    width: 28px;
+    height: 28px;
+}
+
+.toplist-podium__cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.toplist-podium__item--first .toplist-podium__cover {
+    width: 112px;
+    height: 112px;
+}
+
+.toplist-podium__info {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+
+.toplist-podium__rank {
+    flex-shrink: 0;
+    font-family: var(--font-body);
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--fill);
+    font-variant-numeric: tabular-nums;
+    transition: color .25s ease;
+}
+
+.toplist-podium__item--first .toplist-podium__rank {
+    font-size: 1.45rem;
+}
+
+.toplist-podium__item:hover .toplist-podium__rank {
+    color: var(--hover-text);
+}
+
+.toplist-podium__text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.toplist-podium__menu {
+    right: 6px;
+    bottom: 6px;
+}
+
+.toplist-podium__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--overlay-cover);
+    color: var(--on-accent);
+    transform: scale(0);
+    transform-origin: bottom left;
+    transition: transform .25s var(--ease-standard);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.toplist-podium__overlay svg {
+    width: 22px;
+    height: 22px;
+    fill: var(--on-accent);
+    stroke: none;
+}
+
+.toplist-podium__item:hover .toplist-podium__overlay {
+    transform: scale(1);
+}
+
+.toplist-podium__title {
+    max-width: 100%;
+    font-family: var(--font-body);
+    font-size: .8rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color .25s ease;
+}
+
+.toplist-podium__item--first .toplist-podium__title {
+    font-size: .9rem;
+}
+
+.toplist-podium__artist {
+    max-width: 100%;
+    font-family: var(--font-body);
+    font-size: .72rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color .25s ease;
+}
+
+.toplist-podium__item:hover .toplist-podium__title,
+.toplist-podium__item:hover .toplist-podium__artist {
+    color: var(--hover-text);
+}
+
+@media (max-width: 900px) {
+    .toplist-podium {
+        gap: 14px;
+    }
+
+    .toplist-podium__cover {
+        width: 76px;
+        height: 76px;
+    }
+
+    .toplist-podium__item--first .toplist-podium__cover {
+        width: 96px;
+        height: 96px;
+    }
+
+    .toplist-podium__item {
+        width: 108px;
+    }
+}
+
+.song-list--toplist {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.song-list--toplist .song-row {
+    padding: 8px 14px;
+    gap: 10px;
+}
+
+.song-list--toplist .song-index {
+    width: 36px;
+    font-size: .82rem;
+    font-weight: 500;
+    transition: color .25s ease;
+}
+
+.song-list--toplist .song-row:hover .song-index {
+    color: var(--hover-text);
+}
+
+.song-list--toplist .toplist-row--top .song-index {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--fill);
+}
