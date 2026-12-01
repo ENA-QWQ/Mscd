@@ -11160,3 +11160,10 @@ body.mv-standalone-open {
     font-weight: 700;
     color: var(--fill);
 }
+.content-area > .toplists-view {
+    padding-top: 24px;
+}
+
+.toplists-view .search-tabs {
+    margin-bottom: 16px;
+}
