@@ -5306,7 +5306,8 @@ body.has-selection .multi-select-bar {
     }
 }
 
-.setting-format-input {
+.setting-format-input,
+.setting-seq-start-input {
     border-bottom: var(--underline-width, 2px) solid var(--underline-color, var(--border-line));
 }
 

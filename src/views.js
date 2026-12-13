@@ -70,6 +70,29 @@ function matchSearch(song, keyword) {
     return title.includes(q) || artist.includes(q) || album.includes(q);
 }
 
+const BATCH_ZIP_WARN_LIMIT = 50;
+
+function isMobileUA() {
+    return /Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
+}
+
+function normalizeSeqStart(value) {
+    const n = Math.floor(Number(value));
+    return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
+async function confirmLargeZipBatch(count) {
+    if (!Number.isFinite(count) || count <= BATCH_ZIP_WARN_LIMIT) return true;
+    if (store.get().settings.downloadMode === 'stream') return true;
+    const tip = isMobileUA()
+        ? '建议使用电脑浏览器，并选择流式下载模式直接下载'
+        : '建议选择流式下载模式直接下载';
+    return confirmDialog(
+        `歌曲数量过多（${count} 个），可能导致打包失败。${tip}。是否仍要继续？`,
+        { title: '批量下载提醒' }
+    );
+}
+
 export async function runWikiForTracks(ctx, tracks, options = {}) {
     const silent = options.silent === true;
     const { store } = ctx;
@@ -954,6 +977,7 @@ async function startSingleDownload(song, quality, ctx) {
     }
     try {
         if (expanded.length >= 2) {
+            if (!(await confirmLargeZipBatch(expanded.length))) return;
             if (mode === 'stream') {
                 await downloader.downloadBatchToDisk([song], quality);
             } else {
@@ -3350,6 +3374,8 @@ export function DownloadsView(ctx) {
             return;
         }
 
+        if (!(await confirmLargeZipBatch(expandedCount))) return;
+
         const quality = store.get().settings.downloadQuality;
         const mode = store.get().settings.downloadMode;
 
@@ -3390,6 +3416,7 @@ export function DownloadsView(ctx) {
 
         try {
             if (expanded.length >= 2) {
+                if (!(await confirmLargeZipBatch(expanded.length))) return;
                 Toast(`已开始下载 ${expanded.length} 个任务，可在任务面板查看进度`, 'info', 2400);
                 if (mode === 'stream') {
                     await downloader.downloadBatchToDisk([song], quality);
@@ -4723,6 +4750,7 @@ export function SettingsView(ctx) {
     let namingFormatInput = null;
     let seqCbInput = null;
     let seqFormatGroup = null;
+    let seqStartInput = null;
     const seqFormatInputs = new Map();
     const themeModeInputs = new Map();
 
@@ -5160,6 +5188,7 @@ export function SettingsView(ctx) {
                 store.update({ settings: { ...store.get().settings, batchFilenameSeq: v } });
                 store.persist();
                 if (seqFormatGroup) seqFormatGroup.classList.toggle('is-disabled', !v);
+                if (seqStartInput) seqStartInput.disabled = !v;
             },
         });
         seqCbInput = seqCb.input;
@@ -5192,6 +5221,23 @@ export function SettingsView(ctx) {
         }
         seqFormatGroup = fmtOptions;
         formatGroup.appendChild(fmtOptions);
+
+        formatGroup.appendChild(el('div', { class: 'setting-sublabel', text: '序号起始编号' }));
+        seqStartInput = el('input', {
+            type: 'number',
+            class: 'ena-input setting-seq-start-input',
+            min: '1',
+            step: '1',
+            value: String(normalizeSeqStart(settings.batchFilenameSeqStart)),
+        });
+        seqStartInput.addEventListener('change', () => {
+            const n = normalizeSeqStart(seqStartInput.value);
+            seqStartInput.value = String(n);
+            store.update({ settings: { ...store.get().settings, batchFilenameSeqStart: n } });
+            store.persist();
+        });
+        seqStartInput.disabled = !settings.batchFilenameSeq;
+        formatGroup.appendChild(seqStartInput);
         root.appendChild(formatGroup);
         const categoryGroup = el('div', { class: 'setting-group' });
         categoryGroup.appendChild(el('div', { class: 'setting-label', text: '批量下载分类方式' }));
@@ -5350,6 +5396,13 @@ export function SettingsView(ctx) {
         }
         if (seqFormatGroup) {
             seqFormatGroup.classList.toggle('is-disabled', !settings.batchFilenameSeq);
+        }
+        if (seqStartInput) {
+            const want = String(normalizeSeqStart(settings.batchFilenameSeqStart));
+            if (document.activeElement !== seqStartInput && seqStartInput.value !== want) {
+                seqStartInput.value = want;
+            }
+            seqStartInput.disabled = !settings.batchFilenameSeq;
         }
 
         for (const [id, input] of batchCategoryInputs) {

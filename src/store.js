@@ -156,6 +156,7 @@ function createInitialState() {
             namingFormat: '{title} - {artist}',
             batchFilenameSeq: false,
             batchFilenameSeqFormat: '(n)',
+            batchFilenameSeqStart: 1,
             batchCategory: 'none',
             lyricSaveMode: 'same',
             songView: 'tile',

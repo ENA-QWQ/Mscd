@@ -765,6 +765,11 @@ function applyNamingFormat(song, format) {
         .replace(/\{album\}/g, song.album || '');
 }
 
+function getSeqStart() {
+    const n = Math.floor(Number(store.get().settings.batchFilenameSeqStart));
+    return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
 function buildBaseName(song) {
     const settings = store.get().settings;
     const format = settings.namingFormat;
@@ -1975,7 +1980,7 @@ export class Downloader {
                 songs = songs.map((s) => {
                     if (!s || !s.id || s._albumBundle || s._albumDir) return s;
                     const idx = allDownloads.findIndex((d) => String(d.id) === String(s.id));
-                    return idx >= 0 ? { ...s, _seqIndex: idx + 1 } : s;
+                    return idx >= 0 ? { ...s, _seqIndex: idx + getSeqStart() } : s;
                 });
             }
             songs = this.expandDownloadEntries(songs);
@@ -2504,7 +2509,7 @@ export class Downloader {
                 songs = songs.map((s) => {
                     if (!s || !s.id || s._albumBundle || s._albumDir) return s;
                     const idx = allDownloads.findIndex((d) => String(d.id) === String(s.id));
-                    return idx >= 0 ? { ...s, _seqIndex: idx + 1 } : s;
+                    return idx >= 0 ? { ...s, _seqIndex: idx + getSeqStart() } : s;
                 });
             }
             songs = this.expandDownloadEntries(songs);
