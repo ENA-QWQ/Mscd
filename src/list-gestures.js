@@ -377,6 +377,9 @@ function onGlobalPointerCancel(e) {
 function scanRows() {
     if (!activeGesture) return [];
     const { listEl } = activeGesture;
+    if (listEl.__virtualList && typeof listEl.__virtualList.getSelectionMetrics === 'function') {
+        return listEl.__virtualList.getSelectionMetrics().map((m) => ({ ...m, row: m.row, song: m.song }));
+    }
     const listRect = listEl.getBoundingClientRect();
     const zoom = getZoom();
     const result = [];
@@ -548,8 +551,19 @@ function enterDrag(e) {
     const { sourceRow, listEl } = activeGesture;
     if (!sourceRow) return;
 
+    const virtualList = listEl.__virtualList;
+    if (virtualList) {
+        virtualList.lock();
+        virtualList.expandAll();
+        activeGesture.virtualList = virtualList;
+    }
+
     activeGesture.state = 'dragging';
     activeGesture.dragCommitted = false;
+    if (listEl.__virtualList) {
+        listEl.__virtualList.expandAll();
+        activeGesture.virtualExpanded = true;
+    }
     setGlobalSuppressClick();
     listEl.classList.add('is-dragging');
     document.body.classList.add('list-gesture-active');
@@ -1011,6 +1025,9 @@ function cleanupGesture() {
     if (listEl) {
         for (const r of listEl.querySelectorAll('.song-row')) {
             r.classList.remove('is-drag-group');
+        }
+        if (activeGesture.virtualList) {
+            activeGesture.virtualList.collapseAll();
         }
     }
 
