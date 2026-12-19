@@ -4668,8 +4668,66 @@ export function SettingsView(ctx) {
 
         const hintEl = el('div', { class: 'setting-hint' });
         group.appendChild(hintEl);
+        const customEl = el('div', { class: 'theme-custom-settings' });
+        group.appendChild(customEl);
 
         const tm = ctx.themeManager;
+
+        function buildThemeControl(def, value) {
+            const wrap = el('div', { class: 'setting-subgroup' });
+            wrap.appendChild(el('div', { class: 'setting-sublabel', text: def.label || def.key }));
+            if (def.type === 'image') {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'image/*';
+                input.addEventListener('change', () => {
+                    const file = input.files && input.files[0];
+                    if (!file) return;
+                    if (!file.type.startsWith('image/') || file.size > 4 * 1024 * 1024) {
+                        Toast('图片必须是图片文件且不超过 4MB', 'warning', 2400);
+                        input.value = '';
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => tm.updateThemeSettings({ [def.key]: String(reader.result || '') });
+                    reader.readAsDataURL(file);
+                });
+                wrap.appendChild(input);
+                if (value) {
+                    const clear = el('button', { class: 'ena-btn ena-btn--sm', type: 'button', text: '清除背景图片' });
+                    clear.addEventListener('click', () => { input.value = ''; tm.updateThemeSettings({ [def.key]: '' }); });
+                    wrap.appendChild(clear);
+                }
+            } else {
+                const input = document.createElement('input');
+                input.type = def.type;
+                if (def.type === 'number') {
+                    if (def.min !== undefined) input.min = String(def.min);
+                    if (def.max !== undefined) input.max = String(def.max);
+                    if (def.step !== undefined) input.step = String(def.step);
+                    input.value = String(value ?? def.default ?? '');
+                } else if (def.type === 'boolean') {
+                    input.checked = !!value;
+                } else {
+                    input.value = String(value ?? def.default ?? '');
+                }
+                input.addEventListener('change', () => tm.updateThemeSettings({ [def.key]: def.type === 'number' ? Number(input.value) : def.type === 'boolean' ? input.checked : input.value }));
+                wrap.appendChild(input);
+            }
+            if (def.description) wrap.appendChild(el('div', { class: 'setting-hint', text: def.description }));
+            return wrap;
+        }
+
+        function rebuildCustomSettings() {
+            customEl.innerHTML = '';
+            if (!tm || !tm.manifest) return;
+            const meta = tm.getThemeMeta(tm.currentThemeId);
+            const defs = Array.isArray(meta && meta.settings) ? meta.settings.filter((def) => def && ['number', 'boolean', 'image', 'text', 'color'].includes(def.type)) : [];
+            if (!defs.length) return;
+            customEl.appendChild(el('div', { class: 'setting-sublabel', text: '主题设置' }));
+            const values = tm.getThemeSettings(tm.currentThemeId);
+            for (const def of defs) customEl.appendChild(buildThemeControl(def, values[def.key]));
+        }
 
         function rebuild() {
             grid.innerHTML = '';
@@ -4678,6 +4736,7 @@ export function SettingsView(ctx) {
                 return;
             }
             hintEl.textContent = '';
+            rebuildCustomSettings();
             const current = tm.currentThemeId;
             for (const meta of tm.manifest.themes) {
                 const card = el('button', {

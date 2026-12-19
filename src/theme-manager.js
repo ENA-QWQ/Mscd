@@ -56,6 +56,29 @@ function generateAccentVars(hex, mode) {
     };
 }
 
+function getThemeSettingDefs(meta) {
+    return Array.isArray(meta && meta.settings)
+        ? meta.settings.filter((def) => def && typeof def.key === 'string' && ['number', 'boolean', 'image', 'text', 'color'].includes(def.type))
+        : [];
+}
+
+function normalizeThemeSetting(def, value) {
+    if (def.type === 'number') {
+        let result = Number(value);
+        if (!Number.isFinite(result)) result = Number(def.default);
+        if (!Number.isFinite(result)) result = 0;
+        if (def.min !== undefined) result = Math.max(Number(def.min), result);
+        if (def.max !== undefined) result = Math.min(Number(def.max), result);
+        return result;
+    }
+    if (def.type === 'boolean') return typeof value === 'boolean' ? value : !!def.default;
+    return typeof value === 'string' ? value : String(def.default || '');
+}
+
+function loadThemeModule(url) {
+    return import(url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now());
+}
+
 export class ThemeManager {
     constructor({ store, config }) {
         this.store = store;
@@ -64,6 +87,8 @@ export class ThemeManager {
         this.currentThemeId = '';
         this.currentMode = 'light';
         this.pendingToken = 0;
+        this.activeCleanup = null;
+        this.activeListeners = new Set();
         this.ready = false;
         this.listeners = new Set();
     }
@@ -119,6 +144,56 @@ export class ThemeManager {
     getThemeMeta(id) {
         if (!this.manifest) return null;
         return this.manifest.themes.find((t) => t.id === id) || null;
+    }
+
+    getThemeSettings(id = this.currentThemeId) {
+        const meta = this.getThemeMeta(id);
+        const all = this.store.get().settings.themeSettings || {};
+        const saved = all[id] || {};
+        const result = {};
+        for (const def of getThemeSettingDefs(meta)) {
+            result[def.key] = normalizeThemeSetting(def, saved[def.key] !== undefined ? saved[def.key] : def.default);
+        }
+        return result;
+    }
+
+    updateThemeSettings(patch, id = this.currentThemeId) {
+        const current = this.getThemeSettings(id);
+        const meta = this.getThemeMeta(id);
+        const next = { ...current };
+        for (const def of getThemeSettingDefs(meta)) {
+            if (patch && Object.prototype.hasOwnProperty.call(patch, def.key)) next[def.key] = normalizeThemeSetting(def, patch[def.key]);
+        }
+        const themeSettings = { ...(this.store.get().settings.themeSettings || {}), [id]: next };
+        this.store.update({ settings: { ...this.store.get().settings, themeSettings } });
+        if (this.activeListeners) {
+            for (const listener of this.activeListeners) {
+                try { listener({ themeId: id, mode: this.currentMode, settings: next, root: document.documentElement }); } catch (e) { console.error('[theme] settings listener error:', e); }
+            }
+        }
+        this.emit();
+        return next;
+    }
+
+    async loadThemeModule(meta, token) {
+        if (!meta || !meta.js) return { module: null, cleanup: null, listeners: new Set() };
+        const module = await loadThemeModule(new URL('themes/' + meta.js, document.baseURI).href);
+        if (token !== this.pendingToken) throw new Error('theme activation superseded');
+        const listeners = new Set();
+        const context = {
+            themeId: meta.id,
+            mode: this.currentMode,
+            settings: this.getThemeSettings(meta.id),
+            root: document.documentElement,
+            updateSettings: (patch) => this.updateThemeSettings(patch, meta.id),
+            onSettingsChange: (fn) => {
+                if (typeof fn !== 'function') return () => {};
+                listeners.add(fn);
+                return () => listeners.delete(fn);
+            },
+        };
+        const cleanup = typeof module.setup === 'function' ? await module.setup(context) : null;
+        return { module, cleanup: typeof cleanup === 'function' ? cleanup : null, listeners };
     }
 
     resolveThemeId(id) {
@@ -250,17 +325,31 @@ export class ThemeManager {
             link.rel = 'stylesheet';
             link.href = href;
 
-            const finish = (ok) => {
+            const finish = async (ok) => {
                 if (this.pendingToken !== token) {
                     if (link.parentNode) link.parentNode.removeChild(link);
                     resolve(false);
                     return;
                 }
                 if (ok) {
+                    let loaded = { module: null, cleanup: null, listeners: new Set() };
+                    try {
+                        loaded = await this.loadThemeModule(meta, token);
+                    } catch (e) {
+                        if (link.parentNode) link.parentNode.removeChild(link);
+                        Toast('主题脚本加载失败，已保留当前主题', 'danger', 2600);
+                        resolve(false);
+                        return;
+                    }
+                    if (this.activeCleanup) {
+                        try { await this.activeCleanup(); } catch (e) { console.error('[theme] cleanup failed:', e); }
+                    }
                     const old = document.getElementById('theme-stylesheet');
                     if (old && old !== link && old.parentNode) old.parentNode.removeChild(old);
                     link.id = 'theme-stylesheet';
                     this.currentThemeId = id;
+                    this.activeCleanup = loaded.cleanup;
+                    this.activeListeners = loaded.listeners;
                     this.applyDom(id, '', this.currentMode);
                     this.applyAccent(this.store.get().settings.themeColor);
                     this.emit();

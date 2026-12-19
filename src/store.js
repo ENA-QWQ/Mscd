@@ -118,6 +118,7 @@ function createInitialState() {
 
         settings: {
             themeId: '',
+            themeSettings: {},
             quality: config.quality.default,
             downloadQuality: config.quality.download,
             concurrency: config.download.concurrency,
