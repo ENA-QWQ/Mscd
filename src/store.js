@@ -155,6 +155,7 @@ function createInitialState() {
             batchFilenameSeqStart: 1,
             batchCategory: 'none',
             lyricSaveMode: 'same',
+            lyricTranslationMode: 'inline',
             songView: 'tile',
             mvQuality: 1080,
             sidebarWidth: 260,

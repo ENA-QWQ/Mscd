@@ -3089,7 +3089,27 @@ function openQuickDownloadSettingsModal(ctx) {
 
     {
         const group = el('div', { class: 'setting-group' });
-        group.appendChild(el('div', { class: 'setting-label', text: '代理' }));
+        group.appendChild(el('div', { class: 'setting-label', text: '歌词翻译保存方式' }));
+        const defs = [
+            { id: 'inline', label: '原文后追加' },
+            { id: 'linebreak', label: '翻译换行' },
+        ];
+        const opts = el('div', { class: 'ena-radio-group' });
+        for (const def of defs) {
+            const input = el('input', { type: 'radio', name: 'quick-dl-lyric-translation' });
+            input.checked = (get().lyricTranslationMode || 'inline') === def.id;
+            input.addEventListener('change', () => {
+                if (input.checked) patchSettings({ lyricTranslationMode: def.id });
+            });
+            opts.appendChild(el('label', { class: 'ena-radio' },
+                input, el('span', { class: 'dot' }), el('span', { text: def.label })));
+        }
+        group.appendChild(opts);
+        body.appendChild(group);
+    }
+
+    {
+        const group = el('div', { class: 'setting-group' });
         const cb = el('input', { type: 'checkbox' });
         cb.checked = !!get().downloadProxy;
         cb.addEventListener('change', () => {
@@ -4779,6 +4799,30 @@ export function SettingsView(ctx) {
                 store.persist();
             },
         }));
+
+        const lyricTranslationGroup = el('div', { class: 'setting-group' });
+        lyricTranslationGroup.appendChild(el('div', { class: 'setting-label', text: '歌词翻译保存方式' }));
+        const lyricTranslationOptions = el('div', { class: 'ena-radio-group' });
+        for (const option of [{ id: 'inline', label: '原文后追加' }, { id: 'linebreak', label: '翻译换行' }]) {
+            const input = el('input', { type: 'radio', name: 'settings-lyric-translation-mode' });
+            input.checked = (settings.lyricTranslationMode || 'inline') === option.id;
+            input.addEventListener('change', () => {
+                if (!input.checked) return;
+                store.update({ settings: { ...store.get().settings, lyricTranslationMode: option.id } });
+                store.persist();
+            });
+            lyricTranslationOptions.appendChild(el('label', { class: 'ena-radio' },
+                input,
+                el('span', { class: 'dot' }),
+                el('span', { text: option.label })
+            ));
+        }
+        lyricTranslationGroup.appendChild(lyricTranslationOptions);
+        lyricTranslationGroup.appendChild(el('div', {
+            class: 'setting-hint',
+            text: '仅在勾选下载歌词翻译时生效'
+        }));
+        root.appendChild(lyricTranslationGroup);
 
         const proxyGroup = el('div', { class: 'setting-group' });
         proxyGroup.appendChild(el('div', { class: 'setting-label', text: '代理设置' }));

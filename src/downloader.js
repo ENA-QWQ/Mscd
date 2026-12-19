@@ -1498,7 +1498,12 @@ export class Downloader {
                     const content = m[4].trim();
                     if (trans && content) {
                         const tsPrefix = '[' + m[1] + ':' + m[2] + (m[3] !== undefined ? '.' + m[3] : '') + ']';
-                        out.push(tsPrefix + content + '(' + trans + ')');
+                        if ((store.get().settings.lyricTranslationMode || 'inline') === 'linebreak') {
+                            out.push(tsPrefix + content);
+                            out.push(tsPrefix + trans);
+                        } else {
+                            out.push(tsPrefix + content + '(' + trans + ')');
+                        }
                         continue;
                     }
                 }
