@@ -1,3 +1,4 @@
+import { mountVirtualSongs } from './virtual-list.js';
 import { store } from './store.js';
 import { el } from './dom.js';
 import { renderArtistInto } from './components.js';
@@ -7,21 +8,12 @@ let favCache = null;
 let favPromise = null;
 const playlistCache = new Map();
 const openNodes = new Set();
-const pages = new Map();
 let lastRenderTime = 0;
 let pendingRender = false;
 let lastUid = '';
 let lastSignature = '';
 
 const PENDING_TRACK_STATUSES = new Set(['resolving', 'downloading']);
-
-const PER_PAGE = {
-    liked: 20,
-    artists: 10,
-    playlists: 8,
-    tracks: 15,
-    status: 8,
-};
 
 function isOpen(key) {
     return openNodes.has(key);
@@ -41,15 +33,10 @@ async function resolveArtistId(item) {
     return '';
 }
 
-function getPage(key) {
-    return pages.get(key) || 0;
-}
-
 function invalidateFavorites() {
     favCache = null;
     favPromise = null;
     openNodes.clear();
-    pages.clear();
     playlistCache.clear();
     lastSignature = '';
 }
@@ -191,43 +178,6 @@ function makeLoading() {
     );
 }
 
-function makePager(pageKey, totalItems, perPage, onNavigate) {
-    const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
-    if (totalPages <= 1) return null;
-
-    let current = getPage(pageKey);
-    if (current > totalPages - 1) current = totalPages - 1;
-    if (current < 0) current = 0;
-
-    const pager = el('div', { class: 'side-tree-pager' });
-
-    const prev = el('button', { class: 'side-tree-pager__btn', type: 'button', title: '上一页' }, '‹');
-    prev.disabled = current <= 0;
-    prev.addEventListener('click', (e) => {
-        e.stopPropagation();
-        pages.set(pageKey, current - 1);
-        onNavigate();
-    });
-
-    const info = el('span', {
-        class: 'side-tree-pager__info',
-        text: `${current + 1} / ${totalPages}`,
-    });
-
-    const next = el('button', { class: 'side-tree-pager__btn', type: 'button', title: '下一页' }, '›');
-    next.disabled = current >= totalPages - 1;
-    next.addEventListener('click', (e) => {
-        e.stopPropagation();
-        pages.set(pageKey, current + 1);
-        onNavigate();
-    });
-
-    pager.appendChild(prev);
-    pager.appendChild(info);
-    pager.appendChild(next);
-    return pager;
-}
-
 function getTaskProgress(task) {
     if (task.type === 'single' && Array.isArray(task.tracks) && task.tracks.length === 1) {
         const t = task.tracks[0];
@@ -301,9 +251,7 @@ function renderTaskTracks(container, task) {
         container.appendChild(el('div', { class: 'side-tree-empty', text: '无进行中的子项' }));
         return;
     }
-    for (const t of pending) {
-        container.appendChild(makeTaskTrackNode(task, t));
-    }
+    renderTrackList(container, pending, (track) => makeTaskTrackNode(task, track));
 }
 
 function makeTaskNode(task) {
@@ -352,6 +300,7 @@ function makeTaskNode(task) {
 
             if (willExpand) {
                 openNodes.add(key);
+                if (!wrapper.dispatchEvent(new Event('tree-regroup', { bubbles: true, cancelable: true }))) return;
                 renderTaskTracks(inner, task);
                 children.classList.add('is-expanded');
                 node.classList.add('is-expanded');
@@ -375,6 +324,7 @@ function makeTaskNode(task) {
                 setTimeout(settle, 320);
             } else {
                 openNodes.delete(key);
+                if (!wrapper.dispatchEvent(new Event('tree-regroup', { bubbles: true, cancelable: true }))) return;
                 children.classList.remove('is-settled');
                 requestAnimationFrame(() => {
                     if (!openNodes.has(key)) {
@@ -414,40 +364,48 @@ function openPlaylistDetail(playlist) {
     });
 }
 
-function renderTrackList(container, tracks, pageKey, perPage) {
-    container.innerHTML = '';
-    const total = tracks.length;
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    let current = getPage(pageKey);
-    if (current > totalPages - 1) current = totalPages - 1;
-    if (current < 0) current = 0;
-    const start = current * perPage;
-    const slice = tracks.slice(start, start + perPage);
-
-    for (const t of slice) container.appendChild(makeTrackNode(t));
-
-    const pager = makePager(pageKey, total, perPage, () => {
-        renderTrackList(container, tracks, pageKey, perPage);
-    });
-    if (pager) container.appendChild(pager);
+function renderTrackList(container, tracks, renderItem = (track) => makeTrackNode(track)) {
+    container.__virtualList?.destroy();
+    container.replaceChildren();
+    if (!tracks.length) return;
+    const list = el('div');
+    container.appendChild(list);
+    mountVirtualSongs(list, tracks, renderItem, { selectable: false, scrollContainer: document.querySelector('.sidebar') });
 }
 
-function renderListPaged(container, items, pageKey, perPage, renderItem) {
-    container.innerHTML = '';
-    const total = items.length;
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    let current = getPage(pageKey);
-    if (current > totalPages - 1) current = totalPages - 1;
-    if (current < 0) current = 0;
-    const start = current * perPage;
-    const slice = items.slice(start, start + perPage);
-
-    for (const item of slice) renderItem(item, container);
-
-    const pager = makePager(pageKey, total, perPage, () => {
-        renderListPaged(container, items, pageKey, perPage, renderItem);
-    });
-    if (pager) container.appendChild(pager);
+function renderGroupedList(container, items, groupKey, renderItem) {
+    if (container.__treeRegroup) container.removeEventListener('tree-regroup', container.__treeRegroup);
+    container.__treeRegroup = (event) => {
+        if (!items.some((item) => groupKey(item) === event.target.dataset.treeKey)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const sidebar = document.querySelector('.sidebar');
+        const top = sidebar?.scrollTop ?? 0;
+        renderGroupedList(container, items, groupKey, renderItem);
+        requestAnimationFrame(() => {
+            if (sidebar) sidebar.scrollTop = top;
+            updateStickyTops();
+        });
+    };
+    container.addEventListener('tree-regroup', container.__treeRegroup);
+    container.replaceChildren();
+    let folded = [];
+    const flush = () => {
+        if (!folded.length) return;
+        const list = el('div');
+        container.appendChild(list);
+        mountVirtualSongs(list, folded, renderItem, { selectable: false, scrollContainer: document.querySelector('.sidebar') });
+        folded = [];
+    };
+    for (const item of items) {
+        if (isOpen(groupKey(item))) {
+            flush();
+            container.appendChild(renderItem(item));
+        } else {
+            folded.push(item);
+        }
+    }
+    flush();
 }
 
 function makeExpandable({ level, label, badge, key, active, onClick, renderChildren, title }) {
@@ -473,6 +431,7 @@ function makeExpandable({ level, label, badge, key, active, onClick, renderChild
 
             if (willExpand) {
                 openNodes.add(key);
+                if (!wrapper.dispatchEvent(new Event('tree-regroup', { bubbles: true, cancelable: true }))) return;
                 if (renderChildren) renderChildren(inner, true);
                 children.classList.add('is-expanded');
                 node.classList.add('is-expanded');
@@ -497,6 +456,7 @@ function makeExpandable({ level, label, badge, key, active, onClick, renderChild
                 setTimeout(settle, 320);
             } else {
                 openNodes.delete(key);
+                if (!wrapper.dispatchEvent(new Event('tree-regroup', { bubbles: true, cancelable: true }))) return;
                 children.classList.remove('is-settled');
                 requestAnimationFrame(() => {
                     if (!openNodes.has(key)) {
@@ -519,10 +479,10 @@ function makeExpandable({ level, label, badge, key, active, onClick, renderChild
     return wrapper;
 }
 
-function renderPlaylistNode(container, playlist) {
+function makePlaylistNode(playlist) {
     const key = `fav:playlist:${playlist.id}`;
 
-    container.appendChild(makeExpandable({
+    return makeExpandable({
         level: 2,
         label: playlist.title || '未知歌单',
         badge: playlist._extra?.trackCount ? String(playlist._extra.trackCount) : '',
@@ -533,7 +493,7 @@ function renderPlaylistNode(container, playlist) {
             const cached = playlistCache.get(playlist.id);
 
             if (cached && !cached.loading) {
-                renderTrackList(inner, cached.tracks, `fav:tracks:${playlist.id}`, PER_PAGE.tracks);
+                renderTrackList(inner, cached.tracks);
                 return;
             }
 
@@ -545,7 +505,7 @@ function renderPlaylistNode(container, playlist) {
                     .then(() => {
                         const ready = playlistCache.get(playlist.id);
                         if (ready && !ready.loading) {
-                            renderTrackList(inner, ready.tracks, `fav:tracks:${playlist.id}`, PER_PAGE.tracks);
+                            renderTrackList(inner, ready.tracks);
                             requestAnimationFrame(updateStickyTops);
                         }
                     })
@@ -555,7 +515,7 @@ function renderPlaylistNode(container, playlist) {
                     });
             }
         },
-    }));
+    });
 }
 
 function renderFavorites(panel) {
@@ -593,13 +553,7 @@ function renderFavorites(panel) {
             store.update({ view: 'myfavorites' });
         },
         renderChildren: (host) => {
-            renderListPaged(
-                host,
-                favCache.likedTracks,
-                'fav:liked:page',
-                PER_PAGE.liked,
-                (t, c) => c.appendChild(makeTrackNode(t))
-            );
+            renderTrackList(host, favCache.likedTracks);
         },
     }));
 
@@ -613,12 +567,10 @@ function renderFavorites(panel) {
             store.update({ view: 'myfavorites' });
         },
         renderChildren: (host) => {
-            renderListPaged(
+            renderTrackList(
                 host,
                 favCache.artists,
-                'fav:artists:page',
-                PER_PAGE.artists,
-                (u, c) => {
+                (u) => {
                     const node = makeNode({
                         level: 2,
                         label: u.nickname || '未知歌手',
@@ -633,7 +585,7 @@ function renderFavorites(panel) {
                             });
                         },
                     });
-                    c.appendChild(node);
+                    return node;
                 }
             );
         },
@@ -649,13 +601,7 @@ function renderFavorites(panel) {
             store.update({ view: 'myfavorites' });
         },
         renderChildren: (host) => {
-            renderListPaged(
-                host,
-                favCache.created,
-                'fav:created:page',
-                PER_PAGE.playlists,
-                (p, c) => renderPlaylistNode(c, p)
-            );
+            renderGroupedList(host, favCache.created, (p) => `fav:playlist:${p.id}`, makePlaylistNode);
         },
     }));
 
@@ -669,13 +615,7 @@ function renderFavorites(panel) {
             store.update({ view: 'myfavorites' });
         },
         renderChildren: (host) => {
-            renderListPaged(
-                host,
-                favCache.collected,
-                'fav:collected:page',
-                PER_PAGE.playlists,
-                (p, c) => renderPlaylistNode(c, p)
-            );
+            renderGroupedList(host, favCache.collected, (p) => `fav:playlist:${p.id}`, makePlaylistNode);
         },
     }));
 }
@@ -691,21 +631,7 @@ function renderDownloads(panel) {
         return;
     }
 
-    const perPage = PER_PAGE.downloads;
-    const total = downloads.length;
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    let current = getPage('dl:page');
-    if (current > totalPages - 1) current = totalPages - 1;
-    if (current < 0) current = 0;
-    const start = current * perPage;
-    const slice = downloads.slice(start, start + perPage);
-
-    for (const track of slice) {
-        inner.appendChild(makeTrackNode(track));
-    }
-
-    const pager = makePager('dl:page', total, perPage, () => renderDownloads(panel));
-    if (pager) inner.appendChild(pager);
+    renderTrackList(inner, downloads);
 }
 
 function renderQueue(panel) {
@@ -720,26 +646,10 @@ function renderQueue(panel) {
         return;
     }
 
-    const currentIndex = state.queue.currentIndex;
-    const perPage = PER_PAGE.queue;
-    const total = tracks.length;
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    let current = getPage('queue:page');
-    if (current > totalPages - 1) current = totalPages - 1;
-    if (current < 0) current = 0;
-    const start = current * perPage;
-    const slice = tracks.slice(start, start + perPage);
-
-    for (let i = 0; i < slice.length; i++) {
-        const realIdx = start + i;
-        inner.appendChild(makeTrackNode(slice[i], {
-            active: realIdx === currentIndex,
-            onClick: () => ctx.player.playAt(realIdx),
-        }));
-    }
-
-    const pager = makePager('queue:page', total, perPage, () => renderQueue(panel));
-    if (pager) inner.appendChild(pager);
+    renderTrackList(inner, tracks, (track, i) => makeTrackNode(track, {
+        active: i === state.queue.currentIndex,
+        onClick: () => ctx.player.playAt(i),
+    }));
 }
 
 function renderStatus(panel) {
@@ -755,21 +665,7 @@ function renderStatus(panel) {
         return;
     }
 
-    const perPage = PER_PAGE.status;
-    const total = active.length;
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    let current = getPage('st:active:page');
-    if (current > totalPages - 1) current = totalPages - 1;
-    if (current < 0) current = 0;
-    const start = current * perPage;
-    const slice = active.slice(start, start + perPage);
-
-    for (const t of slice) {
-        inner.appendChild(makeTaskNode(t));
-    }
-
-    const pager = makePager('st:active:page', total, perPage, () => renderStatus(panel));
-    if (pager) inner.appendChild(pager);
+    renderGroupedList(inner, active, (task) => `st:task:${task.id}`, makeTaskNode);
 }
 
 function updateStickyTops() {

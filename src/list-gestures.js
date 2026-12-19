@@ -18,6 +18,7 @@ let ctxRef = null;
 let activeGesture = null;
 let globalSuppressClick = false;
 let globalSuppressClickTimer = null;
+let selectionUnsubscribe = null;
 
 function isMobile() {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -72,6 +73,19 @@ function setGlobalSuppressClick() {
     }, 500);
 }
 
+function syncSelectionRows(selection) {
+    const ids = new Set((Array.isArray(selection) ? selection : []).map((item) => String(item?.id)).filter(Boolean));
+    document.querySelectorAll('.song-list .song-row[data-id]').forEach((row) => {
+        const selected = ids.has(String(row.dataset.id));
+        row.classList.toggle('is-selected', selected);
+        const input = row.querySelector('.song-select input');
+        if (input && input.checked !== selected) input.checked = selected;
+    });
+    document.querySelectorAll('.song-list').forEach((list) => {
+        list.__virtualList?.refreshSelection?.(selection);
+    });
+}
+
 function onGlobalClick(e) {
     if (!globalSuppressClick) return;
     globalSuppressClick = false;
@@ -92,6 +106,9 @@ export function initGlobalListGestures(ctx) {
     document.addEventListener('pointerup', onGlobalPointerUp);
     document.addEventListener('pointercancel', onGlobalPointerCancel);
     document.addEventListener('click', onGlobalClick, true);
+    if (!selectionUnsubscribe) {
+        selectionUnsubscribe = store.subscribe((state) => syncSelectionRows(state.selection));
+    }
 }
 
 export function attachListGestures() {
@@ -231,7 +248,7 @@ function onGlobalPointerDown(e) {
     if (!(target instanceof Element)) return;
 
     const listEl = target.closest('.song-list');
-    if (!listEl) return;
+    if (!listEl || listEl.__virtualList?.selectable === false) return;
 
     if (target.closest('.song-select, .song-actions, .song-menu, .song-menu-panel, .song-menu-trigger, button, input, a, label')) return;
 
@@ -342,6 +359,7 @@ function onGlobalPointerMove(e) {
         if (e.cancelable) e.preventDefault();
         if (dist < SELECT_THRESHOLD) return;
         enterSelect(e);
+        updateSelect(e);
     } else if (activeGesture.state === 'dragging') {
         if (e.cancelable) e.preventDefault();
         updateDrag(e);
@@ -374,17 +392,16 @@ function onGlobalPointerCancel(e) {
     cleanupGesture();
 }
 
-function scanRows() {
+function scanRows(top, bottom) {
     if (!activeGesture) return [];
     const { listEl } = activeGesture;
-    if (listEl.__virtualList && typeof listEl.__virtualList.getSelectionMetrics === 'function') {
-        return listEl.__virtualList.getSelectionMetrics().map((m) => ({ ...m, row: m.row, song: m.song }));
-    }
+    const virtual = listEl.__virtualList;
     const listRect = listEl.getBoundingClientRect();
     const zoom = getZoom();
     const result = [];
     for (const r of listEl.children) {
         if (!r.classList || !r.classList.contains('song-row')) continue;
+        if (virtual && !virtual.expanded && r.matches(virtual.rowSelector)) continue;
         const rr = r.getBoundingClientRect();
         result.push({
             row: r,
@@ -396,6 +413,7 @@ function scanRows() {
             song: r.__song || null,
         });
     }
+    if (virtual && !virtual.expanded) for (const metric of virtual.getSelectionMetrics(top, bottom)) result.push(metric);
     return result;
 }
 
@@ -560,10 +578,6 @@ function enterDrag(e) {
 
     activeGesture.state = 'dragging';
     activeGesture.dragCommitted = false;
-    if (listEl.__virtualList) {
-        listEl.__virtualList.expandAll();
-        activeGesture.virtualExpanded = true;
-    }
     setGlobalSuppressClick();
     listEl.classList.add('is-dragging');
     document.body.classList.add('list-gesture-active');
@@ -847,7 +861,7 @@ function enterSelect(e) {
     activeGesture.selectBox = selectBox;
 }
 
-function updateSelect(e) {
+function updateSelect(e, fromAutoScroll = false) {
     const { selectBox, listEl, startLocalX, startLocalY, initialSelection } = activeGesture;
     if (!selectBox) return;
 
@@ -871,7 +885,7 @@ function updateSelect(e) {
     const selLeft = left;
     const selRight = left + width;
 
-    const metrics = scanRows();
+    const metrics = scanRows(selTop, selBottom);
     const hits = [];
     for (const m of metrics) {
         if (selBottom < m.top || selTop > m.bottom) continue;
@@ -901,7 +915,7 @@ function updateSelect(e) {
         store.update({ selection: merged });
     }
 
-    updateAutoScroll(e);
+    if (!fromAutoScroll) updateAutoScroll(e);
 }
 
 function finishSelect(e) {
@@ -945,40 +959,28 @@ function updateAutoScroll(e) {
 function autoScrollStep(ts) {
     if (!activeGesture) return;
     activeGesture.autoScrollRaf = null;
-
-    if (activeGesture.autoScrollSpeed === 0) return;
-    if (activeGesture.state !== 'selecting' && activeGesture.state !== 'dragging' && activeGesture.state !== 'draggingOut') {
-        activeGesture.autoScrollSpeed = 0;
-        return;
-    }
-
-    const dt = activeGesture.lastFrameTs ? Math.min(64, ts - activeGesture.lastFrameTs) : 16;
-    activeGesture.lastFrameTs = ts;
-
-    const { scrollParent } = activeGesture;
+    const gesture = activeGesture;
+    if (gesture.autoScrollSpeed === 0 || (gesture.state !== 'selecting' && gesture.state !== 'dragging' && gesture.state !== 'draggingOut')) return;
+    const dt = gesture.lastFrameTs ? Math.min(50, Math.max(0, ts - gesture.lastFrameTs)) : 16.67;
+    gesture.lastFrameTs = ts;
+    const scrollParent = gesture.scrollParent;
     if (scrollParent) {
         const max = Math.max(0, scrollParent.scrollHeight - scrollParent.clientHeight);
-        const cur = scrollParent.scrollTop;
-        let next = cur + (activeGesture.autoScrollSpeed * dt) / 1000;
-        if (next < 0) next = 0;
-        else if (next > max) next = max;
-        if (next !== cur) {
-            scrollParent.scrollTop = next;
-        } else {
-            activeGesture.autoScrollSpeed = 0;
+        const next = Math.max(0, Math.min(max, scrollParent.scrollTop + gesture.autoScrollSpeed * dt / 1000));
+        if (next === scrollParent.scrollTop) {
+            gesture.autoScrollSpeed = 0;
             return;
         }
+        scrollParent.scrollTop = next;
     }
-
-    const lastEvent = activeGesture.lastPointerEvent;
+    const lastEvent = gesture.lastPointerEvent;
     if (lastEvent) {
-        if (activeGesture.state === 'selecting') updateSelect(lastEvent);
-        else if (activeGesture.state === 'dragging') updateDrag(lastEvent);
-        else if (activeGesture.state === 'draggingOut') updateDragOut(lastEvent);
+        if (gesture.state === 'selecting') updateSelect(lastEvent, true);
+        else if (gesture.state === 'dragging') updateDrag(lastEvent);
+        else if (gesture.state === 'draggingOut') updateDragOut(lastEvent);
     }
-
-    if (activeGesture && activeGesture.autoScrollSpeed !== 0 && !activeGesture.autoScrollRaf) {
-        activeGesture.autoScrollRaf = requestAnimationFrame(autoScrollStep);
+    if (activeGesture === gesture && gesture.autoScrollSpeed !== 0 && !gesture.autoScrollRaf) {
+        gesture.autoScrollRaf = requestAnimationFrame(autoScrollStep);
     }
 }
 

@@ -1,3 +1,4 @@
+import { mountVirtualSongs } from './src/virtual-list.js';
 import { config } from './config.js';
 import { Meting } from './src/api.js';
 import { store } from './src/store.js';
@@ -143,10 +144,11 @@ function getCachedDetailMeta(kind, id) {
     return entry ? { ...entry } : null;
 }
 
+const SEARCH_BATCH_SIZE = 50;
 const SEARCH_TYPES = ['1', '10', '100', '1000', '1004'];
 
 function emptyTypeResult() {
-    return { items: [], total: 0, page: 1, loading: false, error: null, loaded: false };
+    return { items: [], total: 0, offset: 0, hasMore: false, loading: false, error: null, loaded: false };
 }
 
 function emptyResults() {
@@ -156,7 +158,7 @@ function emptyResults() {
 }
 
 const searchActions = {
-    async go(keyword, searchType, page = 1) {
+    async go(keyword, searchType) {
         const typeKey = String(searchType);
         const isAggregate = typeKey === '0';
         const contentEl = document.getElementById('content-area');
@@ -185,9 +187,9 @@ const searchActions = {
         }
 
         if (isAggregate) {
-            await Promise.all(SEARCH_TYPES.map(t => searchActions.loadType(keyword, t, 1)));
+            await Promise.all(SEARCH_TYPES.map(t => searchActions.loadType(keyword, t)));
         } else {
-            await searchActions.loadType(keyword, typeKey, page);
+            await searchActions.loadType(keyword, typeKey);
         }
 
         const cur = store.get().search;
@@ -202,56 +204,42 @@ const searchActions = {
         }
     },
 
-    async loadType(keyword, type, page = 1) {
+    async loadType(keyword, type, append = false) {
         const typeKey = String(type);
-        if (store.get().search.keyword !== keyword) return;
+        const cur = store.get().search;
+        if (cur.keyword !== keyword) return;
+        const previous = cur.results[typeKey] || emptyTypeResult();
+        if (append && (previous.loading || !previous.hasMore)) return;
+        const offset = append ? previous.offset : 0;
+        const pending = { ...(append ? previous : emptyTypeResult()), loading: true, error: null };
+        store.update({ search: { ...cur, results: { ...cur.results, [typeKey]: pending } } });
 
-        const perPage = store.get().settings.perPage;
-        const offset = (page - 1) * perPage;
-
-        {
-            const cur = store.get().search;
-            const newResults = { ...cur.results };
-            newResults[typeKey] = {
-                ...(newResults[typeKey] || emptyTypeResult()),
-                loading: true,
-                error: null,
-                page,
-            };
-            store.update({ search: { ...cur, results: newResults } });
-        }
+        const commit = (result) => {
+            const current = store.get().search;
+            if (current.keyword !== keyword || current.results[typeKey] !== pending) return;
+            store.update({ search: { ...current, results: { ...current.results, [typeKey]: result } } });
+        };
 
         try {
             const result = await api.search(keyword, {
                 offset,
-                limit: perPage,
+                limit: SEARCH_BATCH_SIZE,
                 searchType: Number(typeKey),
             });
-
-            if (store.get().search.keyword !== keyword) return;
-
-            const cur = store.get().search;
-            const newResults = { ...cur.results };
-            newResults[typeKey] = {
-                items: result.items || [],
-                total: result.total || 0,
-                page,
+            const batch = result.items || [];
+            const nextOffset = offset + batch.length;
+            const total = result.total || 0;
+            commit({
+                items: append ? [...previous.items, ...batch] : batch,
+                total,
+                offset: nextOffset,
+                hasMore: batch.length > 0 && (total > 0 ? nextOffset < total : batch.length >= SEARCH_BATCH_SIZE),
                 loading: false,
                 error: null,
                 loaded: true,
-            };
-            store.update({ search: { ...cur, results: newResults } });
+            });
         } catch (err) {
-            if (store.get().search.keyword !== keyword) return;
-
-            const cur = store.get().search;
-            const newResults = { ...cur.results };
-            newResults[typeKey] = {
-                ...(newResults[typeKey] || emptyTypeResult()),
-                loading: false,
-                error: err.message || '搜索失败',
-            };
-            store.update({ search: { ...cur, results: newResults } });
+            commit({ ...pending, loading: false, error: err.message || '搜索失败' });
         }
     },
 
@@ -266,12 +254,12 @@ const searchActions = {
             for (const t of SEARCH_TYPES) {
                 const r = cur.results[t];
                 if (r && (r.loaded || r.loading)) continue;
-                searchActions.loadType(cur.keyword, t, 1);
+                searchActions.loadType(cur.keyword, t);
             }
         } else {
             const r = cur.results[typeKey];
             if (!r || (!r.loaded && !r.loading)) {
-                searchActions.loadType(cur.keyword, typeKey, 1);
+                searchActions.loadType(cur.keyword, typeKey);
             }
         }
     },
@@ -283,7 +271,6 @@ const searchActions = {
             search: {
                 keyword: '',
                 type: '1',
-                page: 1,
                 total: 0,
                 results: emptyResults(),
                 selected: new Set(),
@@ -315,7 +302,6 @@ const searchActions = {
                     trackCount: meta.trackCount || 0,
                     description: meta.description || '',
                     tracks: [],
-                    page: 1,
                     loading: true,
                     error: null,
                     prevDetail,
@@ -414,9 +400,6 @@ const searchActions = {
                     albums: [],
                     mvs: [],
                     view: 'overview',
-                    hotSongsPage: 1,
-                    albumsPage: 1,
-                    mvsPage: 1,
                     mvsHasMore: false,
                     loading: true,
                     error: null,
@@ -2077,22 +2060,8 @@ function initQueuePanel(ctx) {
     list.className = 'song-list queue-panel__list';
     body.appendChild(list);
     function locateCurrentInPanel() {
-        const q = store.get().queue;
-        const song = q.currentIndex >= 0 ? q.tracks[q.currentIndex] : null;
-        if (!song) return;
-        const id = String(song.id);
-        let attempts = 0;
-        const find = () => {
-            const rows = list.children;
-            for (let i = 0; i < rows.length; i++) {
-                if (rows[i].dataset && rows[i].dataset.id === id) {
-                    rows[i].scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
-                    return;
-                }
-            }
-            if (attempts++ < 20) setTimeout(find, 50);
-        };
-        find();
+        const index = store.get().queue.currentIndex;
+        if (index >= 0) list.__virtualList?.scrollToIndex(index);
     }
 
     const emptyEl = document.createElement('div');
@@ -2228,7 +2197,6 @@ function initQueuePanel(ctx) {
         }
     }
 
-    let buildToken = 0;
     syncModeButton();
 
     let lastOpen = null;
@@ -2238,46 +2206,22 @@ function initQueuePanel(ctx) {
     let lastSelectionRef = null;
 
     function rebuild(tracks) {
-        const token = ++buildToken;
-        list.innerHTML = '';
-
+        list.__virtualList?.destroy();
+        list.replaceChildren();
         if (!tracks.length) {
             if (!body.contains(emptyEl)) body.appendChild(emptyEl);
             return;
         }
-        if (emptyEl.parentNode === body) body.removeChild(emptyEl);
-
-        let i = 0;
-        const CHUNK_MS = 8;
-
-        function nextChunk(deadline) {
-            if (token !== buildToken) return;
-            const frag = document.createDocumentFragment();
-            const start = performance.now();
-            const timeLimit = deadline && typeof deadline.timeRemaining === 'function'
-                ? Math.max(CHUNK_MS, deadline.timeRemaining())
-                : CHUNK_MS;
-
-            while (i < tracks.length) {
-                frag.appendChild(buildRow(tracks[i], i));
-                i++;
-                if (performance.now() - start >= timeLimit) break;
-            }
-
-            list.appendChild(frag);
-
-            if (i < tracks.length) {
-                if (typeof window.requestIdleCallback === 'function') {
-                    window.requestIdleCallback(nextChunk, { timeout: 40 });
-                } else {
-                    setTimeout(() => nextChunk(null), 0);
-                }
-            } else {
-                applyRowStates();
-            }
-        }
-
-        nextChunk(null);
+        emptyEl.remove();
+        mountVirtualSongs(list, tracks, buildRow, {
+            scrollContainer: body,
+            selectionSource: () => store.get().selection,
+            syncItem: (row, _song, index) => {
+                const queue = store.get().queue;
+                row.classList.toggle('is-current', index === queue.currentIndex);
+                row.classList.toggle('is-playing', index === queue.currentIndex && queue.isPlaying);
+            },
+        });
     }
 
     closeBtn.addEventListener('click', () => store.setQueuePanelOpen(false));
@@ -2321,6 +2265,10 @@ function initQueuePanel(ctx) {
                 lastPlaying = q.isPlaying;
                 lastSelectionRef = state.selection;
                 rebuild(q.tracks);
+            }
+            if (!isOpen) {
+                list.__virtualList?.destroy();
+                list.replaceChildren();
             }
             return;
         }

@@ -1,3 +1,4 @@
+import { mountVirtualSongs } from './virtual-list.js';
 import { el } from './dom.js';
 import { store } from './store.js';
 import {
@@ -7,7 +8,6 @@ import {
     EmptyState,
     LoadingState,
     ErrorState,
-    Pagination,
     Toast,
     openModal,
     closeAllMenus,
@@ -157,7 +157,7 @@ export function createToplistsActions(ctx) {
                 view: 'toplists',
                 toplists: {
                     ...cur,
-                    detail: { ...merged, tracks: [], page: 1, loading: true, error: null },
+                    detail: { ...merged, tracks: [], loading: true, error: null },
                 },
             });
 
@@ -455,42 +455,22 @@ export function TopListsView(ctx) {
             return;
         }
 
-        const perPage = store.get().settings.perPage;
-        const totalPages = Math.max(1, Math.ceil(tail.length / perPage));
-        const page = Math.min(Math.max(1, detail.page || 1), totalPages);
-        const start = (page - 1) * perPage;
-        const slice = tail.slice(start, start + perPage);
-
         const list = el('div', { class: 'song-list song-list--toplist' });
-        slice.forEach((song, i) => {
-            const rank = 4 + start + i;
+        mountVirtualSongs(list, tail, (song, i) => {
+            const rank = 4 + i;
             const row = SongRow(song, {
                 ...songHandlers(song, ctx),
                 showIndex: true,
                 index: rank,
             });
             row.classList.add('toplist-row');
-            list.appendChild(row);
-        });
+            return row;
+        }, { selectionSource: () => store.get().selection });
         root.appendChild(list);
 
-        store.setVisibleTracks(slice);
+        store.setVisibleTracks(tracks);
         store.setAllTracks(tracks);
         store.setFilteredTracks(tracks);
-
-        if (totalPages > 1) {
-            root.appendChild(Pagination({
-                page,
-                totalPages,
-                onPage: (p) => {
-                    const cur = store.get().toplists;
-                    if (!cur.detail) return;
-                    store.update({
-                        toplists: { ...cur, detail: { ...cur.detail, page: p } },
-                    });
-                },
-            }));
-        }
     }
 
     function render() {

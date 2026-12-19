@@ -300,16 +300,6 @@
     border-radius: 10px;
 }
 
-/* pagination */
-:root[data-theme="mono-round"] .pagination-page {
-    border-radius: 6px;
-}
-
-:root[data-theme="mono-round"] .pagination-page::before,
-:root[data-theme="mono-round"] .pagination-page::after {
-    border-radius: 6px;
-}
-
 /* task filter */
 :root[data-theme="mono-round"] .task-filter__btn {
     border-radius: 6px;
@@ -616,7 +606,6 @@
 :root[data-theme="mono-round"] .side-tree-node__toggle::before,
 :root[data-theme="mono-round"] .side-nav a .side-tree-toggle,
 :root[data-theme="mono-round"] .side-nav a .side-tree-toggle::before,
-:root[data-theme="mono-round"] .side-tree-pager__btn,
 :root[data-theme="mono-round"] .queue-panel__body .queue-panel__row .song-action--remove,
 :root[data-theme="mono-round"] .queue-panel__body .queue-panel__row .song-action--remove::before,
 :root[data-theme="mono-round"] .task-track__btn,

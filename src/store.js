@@ -32,7 +32,6 @@ function createInitialState() {
         search: {
             keyword: '',
             type: '1',
-            page: 1,
             total: 0,
             results: [],
             selected: new Set(),
@@ -53,11 +52,9 @@ function createInitialState() {
             error: null,
         },
 
-        queuePage: 1,
         queueSearch: '',
 
         downloads: [],
-        downloadsPage: 1,
         downloadsSearch: '',
 
         selection: [],
@@ -125,7 +122,6 @@ function createInitialState() {
             downloadQuality: config.quality.download,
             concurrency: config.download.concurrency,
             retry: config.download.retry,
-            perPage: config.ui.perPage,
             withLyric: false,
             playProxy: false,
             downloadProxy: false,
@@ -219,6 +215,8 @@ function loadPersisted(state) {
             }
             delete s.accentColor;
             if (s.themeColor !== undefined) s.themeColor = migrateThemeColor(s.themeColor);
+            delete s.perPage;
+            delete s.songListMode;
             Object.assign(state.settings, s);
         }
 

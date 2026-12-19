@@ -31,7 +31,6 @@ function parseUrl() {
             kind: 'search',
             keyword: q,
             type: params.get('type') || '1',
-            page: Number(params.get('page')) || 1,
         };
     }
 
@@ -145,7 +144,7 @@ export function initRouter(ctx) {
         } else if (parsed.kind === 'mv') {
             key = `mv:${parsed.mvid}`;
         } else if (parsed.kind === 'search') {
-            key = `search:${parsed.keyword}:${parsed.type}:${parsed.page}`;
+            key = `search:${parsed.keyword}:${parsed.type}`;
         } else if (parsed.kind === 'view') {
             key = `view:${parsed.view}`;
         } else {
@@ -219,7 +218,7 @@ export function initRouter(ctx) {
 
             if (parsed.kind === 'search') {
                 store.update({ view: 'search' });
-                await searchActions.go(parsed.keyword, parsed.type, parsed.page);
+                await searchActions.go(parsed.keyword, parsed.type);
                 return;
             }
 

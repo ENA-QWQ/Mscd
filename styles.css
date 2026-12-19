@@ -2537,7 +2537,13 @@ body.has-selection .multi-select-bar {
 .song-list--playlist {
     display: flex;
     flex-direction: column;
+    grid-template-columns: 1fr;
     gap: 10px;
+}
+
+.song-list--playlist .collection-card--playlist {
+    width: 100%;
+    grid-column: 1 / -1;
 }
 
 .song-list--album {
@@ -3482,98 +3488,6 @@ body.has-selection .multi-select-bar {
 @keyframes loading-bars {
     0%, 100% { transform: scaleY(0.3); }
     50% { transform: scaleY(1); }
-}
-
-/* ==================== 分页 ==================== */
-.pagination {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 28px;
-    padding-top: 20px;
-    border-top: 1px solid var(--border-faint);
-    flex-wrap: wrap;
-}
-
-.pagination-pages {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.pagination-page {
-    position: relative;
-    overflow: hidden;
-    z-index: 1;
-    min-width: 32px;
-    height: 32px;
-    padding: 0 8px;
-    font-family: var(--font-body);
-    font-size: .78rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    transition: color .25s ease;
-}
-
-.pagination-page::before,
-.pagination-page::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    width: 100%;
-    height: 100%;
-    transform: scale(0);
-    transform-origin: bottom left;
-    transition: transform .25s var(--ease-standard);
-    z-index: -1;
-    pointer-events: none;
-}
-
-.pagination-page::before {
-    background: var(--hover-bg);
-}
-
-.pagination-page::after {
-    background: var(--fill);
-}
-
-.pagination-page:hover {
-    color: var(--text-primary);
-}
-
-.pagination-page:hover::before {
-    transform: scale(1);
-}
-
-.pagination-page.is-active {
-    color: var(--on-accent);
-}
-
-.pagination-page.is-active::after {
-    transform: scale(1);
-}
-
-.pagination-page.is-active:hover {
-    color: var(--on-accent);
-}
-
-.pagination-ellipsis {
-    min-width: 24px;
-    text-align: center;
-    color: var(--text-tertiary);
-    font-size: .8rem;
-}
-
-.pagination-info {
-    font-family: var(--font-body);
-    font-size: .78rem;
-    letter-spacing: .5px;
-    color: var(--text-secondary);
 }
 
 /* ==================== 设置视图 ==================== */
@@ -4819,19 +4733,6 @@ body.has-selection .multi-select-bar {
     .detail-header__actions .ena-btn {
         padding: 6px 10px;
         gap: 0;
-    }
-
-    .pagination {
-        gap: 4px;
-        margin-top: 18px;
-        padding-top: 14px;
-    }
-
-    .pagination-page {
-        min-width: 28px;
-        height: 28px;
-        padding: 0 6px;
-        font-size: .72rem;
     }
 
     /* 详情头 */
@@ -7461,53 +7362,6 @@ body.playback-open .sidebar {
 
 .side-tree-progress__bar--done { background: var(--success); }
 .side-tree-progress__bar--error { background: var(--danger); }
-
-.side-tree-pager {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 4px 8px 6px;
-    font-family: var(--font-body);
-    background-color: transparent;
-}
-
-.side-tree-pager__btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
-    padding: 0;
-    background: transparent;
-    border: none;
-    color: var(--text-tertiary);
-    font-size: 13px;
-    line-height: 1;
-    cursor: pointer;
-    transition: color .2s ease;
-    -webkit-user-select: none;
-    user-select: none;
-}
-
-.side-tree-pager__btn:hover:not(:disabled) {
-    color: var(--text-primary);
-}
-
-.side-tree-pager__btn:disabled {
-    opacity: .25;
-    cursor: not-allowed;
-}
-
-.side-tree-pager__info {
-    font-size: .62rem;
-    color: var(--text-tertiary);
-    font-variant-numeric: tabular-nums;
-    min-width: 34px;
-    text-align: center;
-    line-height: 1;
-}
 
 .side-tree-node--task {
     --node-shade: var(--tree-bg-1);

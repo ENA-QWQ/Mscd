@@ -59,7 +59,6 @@ export const config = {
         retryDelay: 1000,
     },
     ui: {
-        perPage: 50,
         themeColor: '',
         defaultTheme: 'mono',
         themeManifest: 'themes/index.json',

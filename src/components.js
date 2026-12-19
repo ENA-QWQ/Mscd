@@ -1518,67 +1518,6 @@ export function ErrorState(message, onRetry) {
     );
 }
 
-export function Pagination({ page, totalPages, onPage }) {
-    const wrap = el('div', { class: 'pagination' });
-
-    const hasTotal = Number.isFinite(totalPages) && totalPages > 1;
-    const safePage = Math.max(1, Math.floor(page) || 1);
-
-    const prevBtn = el('button', { class: 'ena-btn ena-btn--sm', text: '上一页' });
-    if (safePage <= 1) {
-        prevBtn.classList.add('is-disabled');
-    } else {
-        prevBtn.addEventListener('click', () => onPage(safePage - 1));
-    }
-    wrap.appendChild(prevBtn);
-
-    const pagesWrap = el('div', { class: 'pagination-pages' });
-
-    if (hasTotal) {
-        const items = [];
-        if (totalPages <= 7) {
-            for (let i = 1; i <= totalPages; i++) items.push(i);
-        } else {
-            items.push(1);
-            const from = Math.max(2, safePage - 1);
-            const to = Math.min(totalPages - 1, safePage + 1);
-            if (from > 2) items.push('…');
-            for (let i = from; i <= to; i++) items.push(i);
-            if (to < totalPages - 1) items.push('…');
-            items.push(totalPages);
-        }
-
-        for (const it of items) {
-            if (it === '…') {
-                pagesWrap.appendChild(el('span', { class: 'pagination-ellipsis', text: '…' }));
-            } else {
-                const cls = `pagination-page${it === safePage ? ' is-active' : ''}`;
-                const btn = el('button', { class: cls, text: String(it) });
-                if (it !== safePage) {
-                    btn.addEventListener('click', () => onPage(it));
-                }
-                pagesWrap.appendChild(btn);
-            }
-        }
-    } else {
-        pagesWrap.appendChild(el('span', {
-            class: 'pagination-info',
-            text: `第 ${safePage} 页`,
-        }));
-    }
-    wrap.appendChild(pagesWrap);
-
-    const nextBtn = el('button', { class: 'ena-btn ena-btn--sm', text: '下一页' });
-    if (hasTotal && safePage >= totalPages) {
-        nextBtn.classList.add('is-disabled');
-    } else {
-        nextBtn.addEventListener('click', () => onPage(safePage + 1));
-    }
-    wrap.appendChild(nextBtn);
-
-    return wrap;
-}
-
 export function Toast(message, type = 'success', duration = 2600) {
     const root = document.getElementById('toast-root');
     if (!root) return;
