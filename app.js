@@ -33,6 +33,7 @@ import { MVPlayer } from './src/mv-player.js';
 import { AudioEffects, openAudioEffectsModal } from './src/audio-effects.js';
 import { ThemeManager } from './src/theme-manager.js';
 import { TopListsView, createToplistsActions } from './src/toplists.js';
+import { initSearchSuggest, recordSearchHistory } from './src/search-suggest.js';
 
 const api = new Meting(config);
 const player = new Player(api, config);
@@ -159,6 +160,7 @@ function emptyResults() {
 
 const searchActions = {
     async go(keyword, searchType) {
+        recordSearchHistory(keyword);
         const typeKey = String(searchType);
         const isAggregate = typeKey === '0';
         const contentEl = document.getElementById('content-area');
@@ -568,19 +570,51 @@ function bindSearchBar() {
         modeHost.appendChild(dropdown.node);
     }
 
-    function trigger() {
-        const keyword = input.value.trim();
-        if (!keyword) {
+    function doSearch(keyword, type) {
+        const kw = String(keyword || '').trim();
+        if (!kw) {
             Toast('请输入搜索关键词', 'warning', 1600);
-            return;
+            return false;
         }
-        searchActions.go(keyword, searchMode, 1);
+        input.value = kw;
+        searchActions.go(kw, type);
+        return true;
     }
 
-    searchBtn.addEventListener('click', trigger);
+    function trigger() {
+        return doSearch(input.value, searchMode);
+    }
+
+    const suggest = initSearchSuggest({
+        input,
+        anchor: input.closest('.search-wrap') || input,
+        fetchSuggest: (kw, { signal } = {}) => api.searchSuggest(kw, { signal }),
+        onSelect: (item) => {
+            if (!item) return;
+            if (item.kind === 'history' || item.kind === 'keyword') {
+                doSearch(item.text, searchMode);
+            } else if (item.kind === 'song') {
+                doSearch([item.title, item.artist].filter(Boolean).join(' '), searchMode);
+            } else if (item.kind === 'artist') {
+                recordSearchHistory(item.title);
+                input.value = item.title || '';
+                searchActions.openArtist(item.id, { title: item.title || '', pic: item.pic || '' });
+            } else if (item.kind === 'album') {
+                recordSearchHistory(item.title);
+                input.value = item.title || '';
+                searchActions.openAlbumById(item.id);
+            }
+        },
+    });
+
+    searchBtn.addEventListener('click', () => {
+        suggest.close();
+        trigger();
+    });
     input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
             e.preventDefault();
+            if (suggest.pickActive()) return;
             trigger();
         }
     });

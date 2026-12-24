@@ -169,6 +169,18 @@ class MetingAdapter {
         return { items, total: null };
     }
 
+    async searchSuggest(keyword) {
+        const empty = { keywords: [], songs: [], artists: [], albums: [] };
+        const kw = String(keyword || '').trim();
+        if (!kw) return empty;
+        try {
+            const { items } = await this.search(kw, { limit: 5, offset: 0, searchType: 1 });
+            return { ...empty, songs: items || [] };
+        } catch {
+            return empty;
+        }
+    }
+
     async song(id) {
         const data = await this.request({ server: 'netease', type: 'song', id });
         const list = this.pickArray(data);
@@ -445,6 +457,92 @@ class NeteaseAdapter {
         }
 
         return { items, total };
+    }
+
+    async lightRequest(path, params, signal) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        const onAbort = () => controller.abort();
+        if (signal) {
+            if (signal.aborted) controller.abort();
+            else signal.addEventListener('abort', onAbort, { once: true });
+        }
+        try {
+            const url = applyApiProxy(upgradeToHttps(this.buildUrl(path, params)));
+            const response = await fetch(url, { signal: controller.signal });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return await response.json();
+        } finally {
+            clearTimeout(timer);
+            if (signal) signal.removeEventListener('abort', onAbort);
+        }
+    }
+
+    async suggestRequest(params, signal) {
+        return this.lightRequest('/search/suggest', params, signal);
+    }
+
+    async searchSuggest(keyword, { signal } = {}) {
+        const kw = String(keyword || '').trim();
+        const empty = { keywords: [], songs: [], artists: [], albums: [] };
+        if (!kw) return empty;
+        const [entityRes, keywordRes] = await Promise.allSettled([
+            this.suggestRequest({ keywords: kw }, signal),
+            this.suggestRequest({ keywords: kw, type: 'mobile' }, signal),
+        ]);
+        const keywords = [];
+        if (keywordRes.status === 'fulfilled') {
+            const list = keywordRes.value?.result?.allMatch || [];
+            for (const item of list) {
+                const text = String(item?.keyword || '').trim();
+                if (text) keywords.push(text);
+            }
+        }
+        const result = { ...empty, keywords };
+        if (entityRes.status !== 'fulfilled') return result;
+        const r = entityRes.value?.result || {};
+        result.songs = this.pickArray(r.songs).map((s) => this.normalizeSong(s)).filter(Boolean);
+        result.artists = this.pickArray(r.artists).map((a) => this.normalizeArtist(a)).filter(Boolean);
+        result.albums = this.pickArray(r.albums).map((a) => this.normalizeAlbum(a)).filter(Boolean);
+        const needsPic = result.songs.some((s) => !s.pic) || result.albums.some((a) => !a.pic);
+        if (needsPic) {
+            const songPicById = new Map();
+            const albumPicById = new Map();
+            const tasks = [];
+            const songIds = result.songs.filter((s) => s.id && !s.pic).map((s) => s.id);
+            if (songIds.length) {
+                tasks.push(
+                    this.lightRequest('/song/detail', { ids: songIds.join(',') }, signal)
+                        .then((data) => {
+                            for (const raw of data?.songs || []) {
+                                const item = this.normalizeSong(raw);
+                                if (!item || !item.pic) continue;
+                                if (item.id) songPicById.set(item.id, item.pic);
+                                if (item.albumId && !albumPicById.has(item.albumId)) albumPicById.set(item.albumId, item.pic);
+                            }
+                        })
+                        .catch(() => {})
+                );
+            }
+            for (const album of result.albums.filter((a) => a.id && !a.pic)) {
+                tasks.push(
+                    this.lightRequest('/album', { id: album.id }, signal)
+                        .then((data) => {
+                            const item = data?.album ? this.normalizeAlbum(data.album) : null;
+                            if (item && item.id && item.pic) albumPicById.set(item.id, item.pic);
+                        })
+                        .catch(() => {})
+                );
+            }
+            await Promise.all(tasks);
+            for (const song of result.songs) {
+                if (!song.pic) song.pic = songPicById.get(song.id) || albumPicById.get(song.albumId) || '';
+            }
+            for (const album of result.albums) {
+                if (!album.pic) album.pic = albumPicById.get(album.id) || '';
+            }
+        }
+        return result;
     }
 
     async song(id) {
@@ -857,6 +955,23 @@ export class Meting {
         const adapter = this.pick('search');
         const searchType = options.searchType ?? 1;
         return adapter.search(keyword, { ...options, searchType });
+    }
+
+    async searchSuggest(keyword, options = {}) {
+        const empty = { keywords: [], songs: [], artists: [], albums: [] };
+        try {
+            const adapter = this.pick('suggest');
+            if (adapter && typeof adapter.searchSuggest === 'function') {
+                return await adapter.searchSuggest(keyword, options);
+            }
+        } catch {}
+        try {
+            const netease = this.adapters && this.adapters.netease;
+            if (netease && typeof netease.searchSuggest === 'function') {
+                return await netease.searchSuggest(keyword, options);
+            }
+        } catch {}
+        return empty;
     }
 
     async song(id, options = {}) {

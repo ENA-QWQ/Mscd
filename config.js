@@ -27,6 +27,7 @@ export const config = {
         user: 'netease',
         mv: 'netease',
         simi: 'netease',
+        suggest: 'netease',
     },
 
     timeout: 15000,

@@ -40,6 +40,8 @@ function createInitialState() {
             detail: null,
         },
 
+        searchHistory: [],
+
         queue: {
             tracks: [],
             currentIndex: -1,
@@ -233,6 +235,19 @@ function loadPersisted(state) {
                 follows: saved.account.follows || 0,
                 connected: true,
             };
+        }
+
+        if (Array.isArray(saved.searchHistory)) {
+            const list = [];
+            for (const item of saved.searchHistory) {
+                if (typeof item === 'string' && item.trim()) {
+                    list.push({ keyword: item.trim(), time: 0 });
+                } else if (item && typeof item.keyword === 'string' && item.keyword.trim()) {
+                    list.push({ keyword: item.keyword.trim(), time: Number(item.time) || 0 });
+                }
+                if (list.length >= 5) break;
+            }
+            state.searchHistory = list;
         }
 
         if (saved.sidebarExpanded && typeof saved.sidebarExpanded === 'object') {
@@ -639,6 +654,7 @@ class Store {
                     duration: this.state.queue.duration,
                 },
                 downloadTasks: this.state.downloadTasks,
+                searchHistory: this.state.searchHistory,
                 filter: this.state.filter,
                 sidebarExpanded: this.state.sidebarExpanded,
                 sidebarCollapsed: this.state.sidebarCollapsed,
