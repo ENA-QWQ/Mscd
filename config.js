@@ -1,6 +1,6 @@
 export const config = {
     backend: 'https://api.qijieya.cn/meting/',
-    proxy: 'https://mscdownload.legspcpd.asia/proxy?url=',
+    proxy: '',
 
     backends: {
         meting: {

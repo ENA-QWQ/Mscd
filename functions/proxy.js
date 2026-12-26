@@ -6,6 +6,7 @@ const corsHeaders = {
 };
 
 export async function onRequest(context) {
+    return jsonError('Proxy disabled.', 403);
     const { request } = context;
 
     if (request.method === 'OPTIONS') {

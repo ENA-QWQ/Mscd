@@ -21,7 +21,7 @@ async function resolvePlaySrc(url, needCors) {
     if (url.startsWith(config.proxy)) return url;
 
     const settings = store.get().settings;
-    if (settings.playProxy) {
+    if (settings.playProxy && config.proxy) {
         return config.proxy + encodeURIComponent(url);
     }
     if (!needCors) return url;
@@ -36,6 +36,7 @@ async function resolvePlaySrc(url, needCors) {
         Toast('音频源不支持跨域，已自动改用代理', 'info', 2600);
     }
 
+    if (!config.proxy) return url;
     return config.proxy + encodeURIComponent(url);
 }
 
