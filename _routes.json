@@ -1,11 +1,8 @@
 {
-  "version": 1,
-  "include": [
-    "/*"
-  ],
-  "exclude": [
-    "/proxy",
-    "/proxy/*",
-    "/proxy*"
-  ]
+    "version": 1,
+    "include": [
+        "/proxy",
+        "/proxy/*"
+    ],
+    "exclude": []
 }

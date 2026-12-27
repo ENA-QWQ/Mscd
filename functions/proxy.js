@@ -5,8 +5,21 @@ const corsHeaders = {
     'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Encoding, Last-Modified, ETag',
 };
 
+const BLOCKED_IPS = new Set([
+    '103.199.103.204',
+    '203.168.131.145',
+    '185.22.154.202',
+    '45.144.174.100',
+    '2a00:b700::3:16d',
+    '161.248.14.242',
+]);
+
 export async function onRequest(context) {
-    return jsonError('Proxy disabled.', 403);
+    const clientIp = (context.request.headers.get('cf-connecting-ip') || '').trim().toLowerCase();
+    if (BLOCKED_IPS.has(clientIp)) {
+        return jsonError('Forbidden', 403);
+    }
+    return jsonError('Proxy disabled.', 404);
     const { request } = context;
 
     if (request.method === 'OPTIONS') {
