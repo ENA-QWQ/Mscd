@@ -23,7 +23,7 @@ import {
     runWikiForTracks,
     openConditionSelect,
 } from './src/views.js';
-import { Toast, closeAllMenus, AccountButton, openModal, icon, confirmDialog, Dropdown, shareSong, openShareCardModal, openAboutModal, shouldShowAbout, SongRow, renderArtistInto } from './src/components.js';
+import { Toast, closeAllMenus, AccountButton, openModal, icon, confirmDialog, Dropdown, shareSong, openShareCardModal, openAboutModal, shouldShowAbout, SongRow, renderArtistInto, syncCommitUnreadDot } from './src/components.js';
 import { initRouter } from './src/router.js';
 import { initWikiProgressUI, getAllWiki, collectWikiOptions } from './src/wiki.js';
 import { initPlaybackView } from './src/playback-view.js';
@@ -1678,6 +1678,7 @@ function bindAccountButton() {
     });
 
     render();
+    syncCommitUnreadDot();
     store.subscribe((state) => {
         const current = state.account;
         const currentMode = state.settings.themeMode || 'auto';

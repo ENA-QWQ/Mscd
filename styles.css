@@ -1561,6 +1561,30 @@ body.playback-open .player-cover {
     white-space: nowrap;
 }
 
+.account-btn__dot {
+    position: absolute;
+    top: 3px;
+    right: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--danger, #ff3b30);
+    pointer-events: none;
+}
+
+.account-btn__dot.is-hidden {
+    display: none;
+}
+
+.commit-menu-label {
+    position: relative;
+}
+
+.commit-menu-label .account-btn__dot {
+    top: -2px;
+    right: -9px;
+}
+
 .account-menu {
     border-radius: var(--radius-menu, var(--radius-base, 0));
     position: fixed;

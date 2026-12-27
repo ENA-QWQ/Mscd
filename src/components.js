@@ -1416,6 +1416,48 @@ export function shouldShowAbout(cfg) {
 }
 
 const COMMITS_REPO = 'ENA-QWQ/Mscd';
+const COMMIT_SEEN_KEY = 'mscd-commits-seen-sha';
+let commitUnread = false;
+
+async function fetchLatestCommitSha() {
+    const res = await fetch(`https://api.github.com/repos/${COMMITS_REPO}/commits?per_page=1&page=1`, {
+        headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (!res.ok) throw new Error(`获取提交记录失败（HTTP ${res.status}）`);
+    const batch = await res.json();
+    return Array.isArray(batch) && batch[0] ? String(batch[0].sha || '') : '';
+}
+
+function updateCommitDots() {
+    document.querySelectorAll('.account-btn__dot').forEach((dot) => {
+        dot.classList.toggle('is-hidden', !commitUnread);
+    });
+}
+
+function markCommitsSeen(sha) {
+    if (sha) {
+        try { localStorage.setItem(COMMIT_SEEN_KEY, String(sha)); } catch {}
+    }
+    commitUnread = false;
+    updateCommitDots();
+}
+
+export async function syncCommitUnreadDot() {
+    try {
+        const head = await fetchLatestCommitSha();
+        if (head) {
+            const seen = localStorage.getItem(COMMIT_SEEN_KEY);
+            if (!seen) {
+                localStorage.setItem(COMMIT_SEEN_KEY, head);
+                commitUnread = false;
+            } else {
+                commitUnread = seen !== head;
+            }
+        }
+    } catch {}
+    updateCommitDots();
+    return commitUnread;
+}
 
 function formatCommitDate(iso) {
     const d = new Date(iso);
@@ -1594,6 +1636,7 @@ export function openCommitsModal() {
         body.appendChild(countEl);
         populateFilterOptions();
         applyFilter(currentKind);
+        if (commits[0] && commits[0].sha) markCommitsSeen(commits[0].sha);
     }
 
     function renderError(message) {
@@ -1636,7 +1679,11 @@ export function AccountButton({ account, onConnect, onDisconnect, onOpenAbout })
             class: 'ena-btn ena-btn--sm account-btn',
             title: '连接网易云账户',
         }, icon('user'), el('span', { text: '连接账户' }));
-        btn.addEventListener('click', onConnect);
+        btn.appendChild(el('span', { class: 'account-btn__dot' + (commitUnread ? '' : ' is-hidden') }));
+        btn.addEventListener('click', () => {
+            syncCommitUnreadDot();
+            onConnect();
+        });
         return btn;
     }
 
@@ -1662,6 +1709,7 @@ export function AccountButton({ account, onConnect, onDisconnect, onOpenAbout })
         class: 'ena-btn ena-btn--sm account-btn account-btn--connected',
         title: account.nickname || '已连接',
     }, avatarEl, el('span', { class: 'account-btn__name', text: account.nickname || '已连接' }));
+    btn.appendChild(el('span', { class: 'account-btn__dot' + (commitUnread ? '' : ' is-hidden') }));
 
     const disconnectBtn = el('button', { class: 'account-menu__item' },
         icon('log-out'),
@@ -1687,7 +1735,9 @@ export function AccountButton({ account, onConnect, onDisconnect, onOpenAbout })
 
     const commitsBtn = el('button', { class: 'account-menu__item' },
         icon('git-commit'),
-        el('span', { text: '提交记录' })
+        el('span', { class: 'commit-menu-label', text: '提交记录' },
+            el('span', { class: 'account-btn__dot' + (commitUnread ? '' : ' is-hidden') })
+        )
     );
     commitsBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1709,6 +1759,7 @@ export function AccountButton({ account, onConnect, onDisconnect, onOpenAbout })
 
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        syncCommitUnreadDot();
         const rect = btn.getBoundingClientRect();
         sharedAccountMenu.style.top = `${rect.bottom + 6}px`;
         sharedAccountMenu.style.right = `${window.innerWidth - rect.right}px`;
