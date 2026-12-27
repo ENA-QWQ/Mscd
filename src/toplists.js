@@ -64,6 +64,9 @@ function songHandlers(song, ctx) {
     const hasMv = mvStr !== '' && mvStr !== '0';
     return {
         ctx,
+        selectable: true,
+        selected: ctx.store.get().selection.some((s) => s.id === song.id),
+        onToggleSelect: (s) => ctx.store.toggleSelection(s),
         onPlay: (s) => ctx.player.playNow(s),
         onPlayNext: (s) => {
             ctx.player.playNext(s);
@@ -201,6 +204,7 @@ export function TopListsView(ctx) {
     const actions = createToplistsActions(ctx);
     const root = el('div', { class: 'toplists-view' });
     let lastState = null;
+    let lastSongView = null;
 
     function renderSquare(state) {
         const header = el('div', { class: 'view-header' });
@@ -455,17 +459,26 @@ export function TopListsView(ctx) {
             return;
         }
 
-        const list = el('div', { class: 'song-list song-list--toplist' });
-        mountVirtualSongs(list, tail, (song, i) => {
-            const rank = 4 + i;
-            const row = SongRow(song, {
-                ...songHandlers(song, ctx),
-                showIndex: true,
-                index: rank,
-            });
-            row.classList.add('toplist-row');
-            return row;
-        }, { selectionSource: () => store.get().selection });
+        const list = el('div', { class: 'song-list song-list--toplist-index' });
+        if (store.get().settings.songView === 'detail') {
+            list.appendChild(el('div', { class: 'song-detail-header' },
+                el('div', { class: 'song-detail-header__cell' }),
+                el('div', { class: 'song-detail-header__cell' }),
+                el('div', { class: 'song-detail-header__cell', text: '歌曲 / 歌手' }),
+                el('div', { class: 'song-detail-header__cell', text: '专辑' }),
+                el('div', { class: 'song-detail-header__cell', text: '发行日期' }),
+                el('div', { class: 'song-detail-header__cell song-detail-header__cell--right', text: 'BPM' }),
+                el('div', { class: 'song-detail-header__cell', text: '曲风' }),
+                el('div', { class: 'song-detail-header__cell song-detail-header__cell--right', text: '时长' }),
+                el('div', { class: 'song-detail-header__cell' }),
+                el('div', { class: 'song-detail-header__cell' })
+            ));
+        }
+        mountVirtualSongs(list, tail, (song, i) => SongRow(song, {
+            ...songHandlers(song, ctx),
+            showIndex: true,
+            index: 4 + i,
+        }), { selectionSource: () => store.get().selection });
         root.appendChild(list);
 
         store.setVisibleTracks(tracks);
@@ -475,8 +488,13 @@ export function TopListsView(ctx) {
 
     function render() {
         const state = store.get();
-        if (state.toplists === lastState) return;
+        const songView = state.settings.songView || 'tile';
+        if (state.toplists === lastState && (!state.toplists.detail || songView === lastSongView)) {
+            lastSongView = songView;
+            return;
+        }
         lastState = state.toplists;
+        lastSongView = songView;
 
         root.innerHTML = '';
         if (state.toplists.detail) {

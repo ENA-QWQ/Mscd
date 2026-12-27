@@ -1692,7 +1692,7 @@ function bindSongViewAttr() {
     function sync(state) {
         const contentEl = document.getElementById('content-area');
         if (!contentEl) return;
-        const isCardView = state.view === 'search' || state.view === 'myfavorites';
+        const isCardView = state.view === 'search' || state.view === 'myfavorites' || state.view === 'toplists';
         const sv = isCardView ? (state.settings.songView || 'tile') : 'tile';
         if (contentEl.dataset.songView !== sv) contentEl.dataset.songView = sv;
     }
@@ -1702,7 +1702,7 @@ function bindSongViewAttr() {
 function bindSilentWiki() {
     let lastKey = '';
     store.subscribe((state) => {
-        if (state.view !== 'search' && state.view !== 'myfavorites') {
+        if (state.view !== 'search' && state.view !== 'myfavorites' && state.view !== 'toplists') {
             lastKey = '';
             return;
         }

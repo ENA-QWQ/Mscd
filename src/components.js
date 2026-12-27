@@ -300,7 +300,7 @@ const ICON_PATHS = {
 
 function resolveSongRowView() {
     const state = store.get();
-    if (state.view !== 'search' && state.view !== 'myfavorites') return 'tile';
+    if (state.view !== 'search' && state.view !== 'myfavorites' && state.view !== 'toplists') return 'tile';
     return state.settings.songView || 'tile';
 }
 

@@ -11375,33 +11375,24 @@ body.mv-standalone-open {
     }
 }
 
-.song-list--toplist {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+.toplists-view .song-list--toplist-index .song-row:has(.song-select):not(.song-row--detail):not(.song-row--grid) {
+    padding-left: 36px;
 }
 
-.song-list--toplist .song-row {
-    padding: 8px 14px;
-    gap: 10px;
+.toplists-view .song-list--toplist-index .song-index {
+    width: 26px;
 }
 
-.song-list--toplist .song-index {
-    width: 36px;
-    font-size: .82rem;
-    font-weight: 500;
-    transition: color .25s ease;
+@media (max-width: 900px) {
+    .toplists-view .song-list--toplist-index .song-row:has(.song-select):not(.song-row--detail):not(.song-row--grid) {
+        padding-left: 32px;
+    }
+
+    .toplists-view .song-list--toplist-index .song-index {
+        width: 24px;
+    }
 }
 
-.song-list--toplist .song-row:hover .song-index {
-    color: var(--hover-text);
-}
-
-.song-list--toplist .toplist-row--top .song-index {
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--fill);
-}
 .content-area > .toplists-view {
     padding-top: 24px;
 }
