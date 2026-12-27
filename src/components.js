@@ -286,6 +286,7 @@ const ICON_PATHS = {
     'external-link': '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
     bug: '<path d="M7 8 H17 Q19 8 19 10 V17 Q19 21 15 21 H9 Q5 21 5 17 V10 Q5 8 7 8 Z"/><path d="M8 8 A4 4 0 0 1 16 8"/><path d="M9.5 5 6.5 2.5"/><path d="M14.5 5 17.5 2.5"/><path d="M5 9.5 2.5 7.5"/><path d="M19 9.5 21.5 7.5"/><path d="M5 14.5 H2"/><path d="M19 14.5 h3"/><path d="M5.5 19 2.5 21"/><path d="M18.5 19 21.5 21"/><path d="M12 14 V20.5"/>',
+    'git-commit': '<circle cx="12" cy="12" r="4"/><line x1="1.05" y1="12" x2="7" y2="12"/><line x1="17.01" y1="12" x2="22.96" y2="12"/>',
     moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
     monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
     video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>',
@@ -1414,6 +1415,220 @@ export function shouldShowAbout(cfg) {
     return getAboutReadVersion() !== version;
 }
 
+const COMMITS_REPO = 'ENA-QWQ/Mscd';
+
+function formatCommitDate(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+async function fetchAllCommits() {
+    const all = [];
+    for (let page = 1; page <= 20; page++) {
+        const res = await fetch(`https://api.github.com/repos/${COMMITS_REPO}/commits?per_page=100&page=${page}`, {
+            headers: { Accept: 'application/vnd.github+json' },
+        });
+        if (!res.ok) throw new Error(`获取提交记录失败（HTTP ${res.status}）`);
+        const batch = await res.json();
+        if (!Array.isArray(batch) || !batch.length) break;
+        all.push(...batch);
+        if (batch.length < 100) break;
+    }
+    return all;
+}
+
+const COMMIT_KIND_ICONS = {
+    feat: 'plus',
+    add: 'plus',
+    fix: 'bug',
+    style: 'layout',
+    docs: 'list',
+    refactor: 'refresh',
+    chore: 'settings',
+    perf: 'arrow-up',
+    test: 'check-square',
+    build: 'package',
+    ci: 'monitor',
+    revert: 'arrow-left',
+};
+
+const COMMIT_KIND_ORDER = ['feat', 'fix', 'style', 'docs', 'refactor', 'chore', 'add', 'perf', 'test', 'build', 'ci', 'revert', 'other'];
+
+const COMMIT_KIND_LABELS = {
+    feat: '功能',
+    fix: '修复',
+    style: '样式',
+    docs: '文档',
+    refactor: '重构',
+    chore: '杂项',
+    add: '新增',
+    perf: '性能',
+    test: '测试',
+    build: '构建',
+    ci: 'CI',
+    revert: '回滚',
+    other: '其他',
+};
+
+function commitHistoryItem(entry) {
+    const commit = entry.commit || {};
+    const message = String(commit.message || '').trim();
+    const lines = message.split('\n');
+    const titleLine = lines.find((l) => l.trim()) || '无提交说明';
+    const detail = lines.slice(lines.indexOf(titleLine) + 1).join('\n').trim();
+    const author = (commit.author && commit.author.name) || (entry.author && entry.author.login) || '未知作者';
+    const dateText = formatCommitDate(commit.author && commit.author.date);
+    const hash = String(entry.sha || '').slice(0, 7);
+    const kindMatch = titleLine.trim().match(/^([A-Za-z]+)(?:\([^)]*\))?!?:\s/);
+    const kind = kindMatch ? kindMatch[1].toLowerCase() : '';
+    const kindIcon = COMMIT_KIND_ICONS[kind] || 'git-commit';
+
+    const item = el('a', {
+        class: 'commit-history__item',
+        href: entry.html_url || `https://github.com/${COMMITS_REPO}/commit/${entry.sha || ''}`,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        dataset: { kind: kind || 'other' },
+    });
+    const head = el('div', { class: 'commit-history__head' },
+        el('span', { class: 'commit-history__icon' }, icon(kindIcon)),
+        el('span', { class: 'commit-history__title', text: titleLine.trim() }),
+        el('span', { class: 'commit-history__time', text: dateText })
+    );
+    item.appendChild(head);
+    if (detail) item.appendChild(el('div', { class: 'commit-history__body', text: detail }));
+    item.appendChild(el('div', { class: 'commit-history__meta' },
+        el('span', { class: 'commit-history__author', text: author }),
+        el('span', { class: 'commit-history__hash', text: hash })
+    ));
+    return item;
+}
+
+export function openCommitsModal() {
+    const body = el('div', { class: 'commit-history' });
+    let allCommits = [];
+    let listEl = null;
+    let countEl = null;
+
+    let currentKind = 'all';
+    const filterOptions = [{ value: 'all', label: '全部类型' }];
+    const filterDropdown = Dropdown({
+        options: filterOptions,
+        value: 'all',
+        title: '按提交类型筛选',
+        className: 'commit-history__filter',
+        onChange: (v) => {
+            currentKind = v;
+            applyFilter(v);
+        },
+    });
+    const filterWrap = el('div', { class: 'commit-history__filter-wrap' }, filterDropdown.node);
+
+    function setFilterEnabled(enabled) {
+        const trigger = filterDropdown.node.querySelector('.ena-dropdown__trigger');
+        if (trigger) trigger.disabled = !enabled;
+    }
+    setFilterEnabled(false);
+
+    function applyFilter(kind) {
+        currentKind = kind;
+        if (!listEl) return;
+        let visible = 0;
+        for (const item of listEl.children) {
+            const show = kind === 'all' || item.dataset.kind === kind;
+            item.style.display = show ? '' : 'none';
+            if (show) visible++;
+        }
+        listEl.scrollTop = 0;
+        if (countEl) {
+            countEl.textContent = kind === 'all'
+                ? `共 ${allCommits.length} 条提交记录`
+                : `显示 ${visible} / 共 ${allCommits.length} 条提交记录`;
+        }
+    }
+
+    function populateFilterOptions() {
+        const counts = {};
+        if (listEl) {
+            for (const item of listEl.children) {
+                const kind = item.dataset.kind || 'other';
+                counts[kind] = (counts[kind] || 0) + 1;
+            }
+        }
+        filterOptions.length = 0;
+        filterOptions.push({ value: 'all', label: '全部类型' });
+        for (const kind of COMMIT_KIND_ORDER) {
+            if (!counts[kind]) continue;
+            filterOptions.push({ value: kind, label: COMMIT_KIND_LABELS[kind] || kind });
+        }
+        if (!filterOptions.some((o) => o.value === currentKind)) currentKind = 'all';
+        filterDropdown.update(currentKind);
+        setFilterEnabled(true);
+    }
+
+    function renderLoading() {
+        body.innerHTML = '';
+        listEl = null;
+        countEl = null;
+        setFilterEnabled(false);
+        body.appendChild(LoadingState('正在获取提交记录…'));
+    }
+
+    function renderList(commits) {
+        allCommits = commits;
+        body.innerHTML = '';
+        listEl = null;
+        countEl = null;
+        if (!commits.length) {
+            setFilterEnabled(false);
+            body.appendChild(el('div', { class: 'commit-history__empty', text: '暂无提交记录' }));
+            return;
+        }
+        const list = el('div', { class: 'commit-history__list' });
+        for (const entry of commits) list.appendChild(commitHistoryItem(entry));
+        listEl = list;
+        body.appendChild(list);
+        countEl = el('div', { class: 'commit-history__count', text: `共 ${commits.length} 条提交记录` });
+        body.appendChild(countEl);
+        populateFilterOptions();
+        applyFilter(currentKind);
+    }
+
+    function renderError(message) {
+        body.innerHTML = '';
+        listEl = null;
+        countEl = null;
+        setFilterEnabled(false);
+        body.appendChild(ErrorState(message, load));
+    }
+
+    async function load() {
+        renderLoading();
+        try {
+            const commits = await fetchAllCommits();
+            if (body.isConnected) renderList(commits);
+        } catch (err) {
+            if (body.isConnected) renderError(err && err.message ? err.message : '获取提交记录失败');
+        }
+    }
+
+    const ref = openModal({
+        title: '提交记录',
+        body,
+        showCancel: false,
+        confirmText: '关闭',
+        onConfirm: () => filterDropdown.destroy(),
+        onCancel: () => filterDropdown.destroy(),
+    });
+    if (ref && ref.headerEl) {
+        ref.headerEl.insertBefore(filterWrap, ref.headerEl.lastElementChild);
+    }
+    load();
+    return ref;
+}
+
 export function AccountButton({ account, onConnect, onDisconnect, onOpenAbout }) {
     if (!account || !account.connected) {
         if (sharedAccountMenu) sharedAccountMenu.classList.remove('is-open');
@@ -1469,6 +1684,17 @@ export function AccountButton({ account, onConnect, onDisconnect, onOpenAbout })
         window.open('https://github.com/ENA-QWQ/Mscd/issues', '_blank', 'noopener,noreferrer');
     });
     sharedAccountMenu.appendChild(bugBtn);
+
+    const commitsBtn = el('button', { class: 'account-menu__item' },
+        icon('git-commit'),
+        el('span', { text: '提交记录' })
+    );
+    commitsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sharedAccountMenu.classList.remove('is-open');
+        openCommitsModal();
+    });
+    sharedAccountMenu.appendChild(commitsBtn);
 
     const aboutBtn = el('button', { class: 'account-menu__item' },
         icon('info'),
